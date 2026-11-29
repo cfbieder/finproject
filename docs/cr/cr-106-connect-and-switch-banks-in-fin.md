@@ -1,10 +1,10 @@
-# CR106 — Connect a bank, and switch its provider, without leaving fin — DRAFT
+# CR106 — Connect a bank, and switch its provider, without leaving fin — PLANNED
 
-**Status:** DRAFT 2026-11-29 — **rev 3**. Pass 1 (`cr-technical-reviewer`) **REVISE** on rev 1 → rev 2.
+**Status:** PLANNED 2026-11-29 — **rev 3**, owner decisions recorded (§8); ready to build P1. Pass 1 (`cr-technical-reviewer`) **REVISE** on rev 1 → rev 2.
 Pass 2 (`cr-signoff-pm`) **GO on four conditions for P1 + P2, P3 deferred** → rev 3 applies them (§9).
-Build starts once the owner answers §8.
+The owner answered all five §8 questions on 2026-11-29, each with the recommended option.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress).
-**Track:** v3 · **Migrations:** none required. **094** only if the owner picks Q2(b) (§8). Re-check the number at build time.
+**Track:** v3 · **Migrations:** **094** (P1: one bank-feed mapping per fin account; owner chose Q2(b)). Claim it by writing the file and its `migrations.md` row first, and re-check it is free at build time.
 **Repos:** fin. bank-feed only for the deferred P3.
 **Depends on:** [CR060](cr-060-feed-connection-health.md) (the link mint and the *Connect a new bank* /
 *Re-authorise* buttons), [CR091](cr-091-reconnect-that-works.md) (the mint that survives fintable's
@@ -318,9 +318,13 @@ DB-backed suites run serially (`maxWorkers: 1`).
   - the query string is stripped;
   - bank-feed rejects a non-https or non-allowlisted `redirect_url`.
 
-## 8. Questions for the owner
+## 8. Questions for the owner — DECIDED 2026-11-29
 
-Each has a recommendation; rev 2 is written to the recommended answer.
+**Decisions (owner, 2026-11-29, via `/question`):** Q5 **(a)** · Q4 **(a)** · Q2 **(b)** · Q3 **(a)** · Q1 **(a)**,
+each the recommended option. The design above already reflects them. One addition from Q1(a): the
+page's existing *orphaned mappings* notice links straight to **Replaces…**.
+
+The questions as asked:
 
 1. **Does "Replaces…" also cover a same-provider re-consent that minted new ids (Revolut)?**
    (a) Yes, same code path **[recommended]**: it is the same operation, and the matcher already
@@ -342,7 +346,7 @@ Each has a recommendation; rev 2 is written to the recommended answer.
    (b) `reconcileToFeed` falls back to the replaced id for dates before the switch. This needs Q4(b)
    and a migration, and touches every reconcile.
 
-Order to ask: Q5, Q4, Q2, Q3, Q1.
+Asked in this order: Q5, Q4, Q2, Q3, Q1.
 
 ## 9. Pass 1 findings → rev 2
 

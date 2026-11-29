@@ -31,7 +31,7 @@ Two things from it are worth carrying into every session:
 - **PKO is on Enable Banking since 2026-11-22**; the overlap is held out by the mapping cutoffs alone (re-checked
   2026-11-29: clean). The old GoCardless PKO connection is failed and safe to delete in fintable. Open: `Erste Bank
   Polska (2408)` unmapped — ⚠️ **don't map it to `Santandar` via the dropdown** (2nd mapping + silent cutoff) — [roadmap §3](project-roadmap.md#3-known-issues).
-  Doing such a switch without SQL: [CR106](../cr/cr-106-connect-and-switch-banks-in-fin.md) (DRAFT rev 3, GO on conditions; no P2 deploy 12-03 → 12-10).
+  Doing such a switch without SQL: [CR106](../cr/cr-106-connect-and-switch-banks-in-fin.md) (PLANNED, decisions recorded; P1 next; no P2 deploy 12-03 → 12-10).
 - **#29 FIXED v3.61.7** — the feed FLIPS two FDIC sweeps between a ticker and a numeric id; migration
   081 merged them. ⚠️ A **third** label for the same deposit would still mint a new twin.
 - ⚠️ **Owner:** revoke the retired Sheet share and delete its service-account key in Google Cloud
