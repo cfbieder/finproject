@@ -76,8 +76,8 @@ Its entry gate is the Return-host check (§5.1).
 - **P2:** no migration.
 - **Deploy blackout 2026-12-03 → 2026-12-10.** The 2027 budget publish (due 12-10) reads Latest-Estimate
   actuals from the ledger that `promote()` writes, and P2 changes `promote()` (the lock, §4.3).
-  **No P2 deploy inside that window.** P1 (route, repository, modal) ships before 12-03 or after
-  12-10, never inside it.
+  **No P2 deploy inside that window.** P1 (route, repository, modal) ships after 12-10, never inside
+  the window.
 - **Target (owner, 2026-11-29):** P1 is built now and **ships after the 12-10 publish**: nothing is
   waiting to be mapped, so an early deploy buys nothing. P2 follows, before the December month-end
   close and the January annual close (CR064).

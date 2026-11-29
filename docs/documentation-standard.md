@@ -73,7 +73,7 @@ Use **workspace-root-relative** paths in links: `[CR-016](docs/cr/cr-016-admin-o
 **Never modify a nested or sibling repository while working in this one.** (For how two
 sibling repos *coordinate* — the handoff ledger + pinned contract — see
 [`cross-repo-integration.md`](starter-pack/cross-repo-integration.md).) Only edit a repo when you are actually operating *inside* that system. A directory with its own `.git`, its own `CLAUDE.md`/docs, or its own deploy lifecycle is a separate project: renames, link rewrites, and reorg passes (like migrating to this standard) must skip it entirely. Cross-repo *references* — links that point into the other repo's paths — stay spelled the way that repo names them; do **not** "fix" them to match this standard.
-- **In this repo:** `bank-feed/` (feed microservice) and `ocr-llm/` (LLM gateway) are separate repos with their own git histories and docs. Do **not** touch anything under them unless the task is explicitly inside that system (exception: appending handoff entries to `ocr-llm/HANDOFFS.md` per [ocr-llm-integration](guides/ocr-llm-integration.md)); links into `ocr-llm/Documentation/...` keep that repo's naming and must be left alone.
+- **In this repo:** `bank-feed/` (feed microservice) and `ocr-llm/` (LLM gateway) are separate repos with their own git histories and docs. `bank-feed/` **is worked on from this session**: commit in its own repo (a worktree outside `psproject/`) and record each cross-repo change in its `HANDOFFS.md`. `ocr-llm/` is **never modified from here** (exception: appending handoff entries to `ocr-llm/HANDOFFS.md` per [ocr-llm-integration](guides/ocr-llm-integration.md)); links into `ocr-llm/Documentation/...` keep that repo's naming and must be left alone.
 
 ## The `current/` tier
 
