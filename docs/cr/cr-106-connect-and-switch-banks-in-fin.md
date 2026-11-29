@@ -78,8 +78,9 @@ Its entry gate is the Return-host check (§5.1).
   actuals from the ledger that `promote()` writes, and P2 changes `promote()` (the lock, §4.3).
   **No P2 deploy inside that window.** P1 (route, repository, modal) ships before 12-03 or after
   12-10, never inside it.
-- **Target:** P1 before 12-03 if it is ready; P2 after the 12-10 publish and before the December
-  month-end close and the January annual close (CR064).
+- **Target (owner, 2026-11-29):** P1 is built now and **ships after the 12-10 publish**: nothing is
+  waiting to be mapped, so an early deploy buys nothing. P2 follows, before the December month-end
+  close and the January annual close (CR064).
 
 ## 4. Scope
 
