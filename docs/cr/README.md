@@ -24,11 +24,11 @@ although that CR's row reads DRAFT.*
 | IN-PROGRESS | 3 | CR064 *(P2, the annual close — live v3.76.0; closes after the January 2027 run)*, CR097 *(P1a shipped v3.75.0)*, CR104 *(P1 + P2 live v3.91.0, §10 v3.92.0; closes on owner check)* |
 | OPEN | 0 | — |
 | PLANNED | 0 | — |
-| DRAFT | 1 | CR095 *(not yet reviewed)* |
+| DRAFT | 2 | CR095 *(not yet reviewed)*, CR106 *(not yet reviewed)* |
 | DEFERRED | 0 | — |
 | SUPERSEDED | 3 | CR014, CR052 *(→ CR095)*, CR081 *(→ CR084)* |
 | OBSOLETE | 5 | CR015, CR020, CR027 *(v4)*, CR029, CR094 |
-| **Total** | **105** | |
+| **Total** | **106** | |
 
 ## All CRs
 
@@ -139,3 +139,4 @@ although that CR's row reads DRAFT.*
 | [CR103](cr-103-income-forecast-to-budget.md) | **COMPLETED** 2026-11-06 — P0 (paste) live v3.88.0; P1 (tabs + Budget year panel) live v3.89.0; owner verified and pasted the 2027 rows into build 12. Rev 3 approved (pass 1 REVISE → rev 2; pass 2 GO on four conditions, applied); owner D1–D8. P0 hard stop 2026-11-26 | v3 | Investment income by account, copied into the budget builder | The Investment Income page (`/investments/income`) gets **one tab per account**, each split into **Dividend / Interest**, the budget's categories (bond-fund distributions are booked as Dividend, so a stock/bond/cash split would not fit a budget line). A **calendar-year mode** forecasts next Jan–Dec from today's holdings, with a separate **reinvestment row** for bonds maturing in the year and dividends placed in last year's pay months (copy only). **Copy Interest / Copy Dividend** buttons produce tab-separated rows that paste into the builder's itemised modal (CR100), which gains paste support. **P0 (paste) before the 2026-12-03 builder freeze**; P1 (page) before the 2027 investment lines are built. No migration. |
 | [CR104](cr-104-budget-builder-cash-by-currency.md) | **IN-PROGRESS** 2026-11-15 — **P1 + P2 live v3.91.0** (migration 090); **§10 item drill-down + moves live v3.92.0** (migration 091); closes on owner check; rev 3; pass 1 REVISE → rev 2, pass 2 GO on four conditions (applied); owner D1–D5. hard stop 2026-11-26 met (P1 shipped 11-15) | v3 | Budget builder: Cash Flow by currency | A **Cash flow** modal on the builder: per currency (USD/PLN/EUR), a monthly roll-forward of the open build — opening (ledger balances at the build's LE cut-off + that LE's remaining months, overridable) + inflows − outflows = ending — split into **Cash** (bank + cards) and **Investments** (brokerage) blocks with an Other-accounts row, flagging months where cash goes short. P2 adds **what-if transfers** (between currencies and between cash and brokerage), saved with the draft, never published — by 11-26 or backlog for the 2028 draft. Migration 090. |
 | [CR105](cr-105-ui-theme-b.md) | ✅ **COMPLETED** 2026-11-19 — theme B (v3.94.0) + the Workbench structure in six walked-through stages (v3.95.0–v3.100.0); Workbench is the only desktop layout | v3 | UI theme B: indigo, Inter, flat, compact | Proposal B's theme from the four-way UI review: graphite surfaces and an indigo brand (off green), Inter with tabular figures, 4–8px radii and no shadows, denser tables, positive amounts in ink; ~360 hardcoded sage values moved onto tokens. Light contrast failures 487 → 61. The Workbench shell is a later decision. |
+| [CR106](cr-106-connect-and-switch-banks-in-fin.md) | **DRAFT (2026-11-29) — not yet reviewed** | v3 | Connect a bank, and switch its provider, without leaving fin | Pick bank + provider in fin and return to fin after fintable's login (API v2.3.0 `redirect_url`); a stated cutoff on every mapping; a provider switch as one previewed action instead of hand SQL. |
