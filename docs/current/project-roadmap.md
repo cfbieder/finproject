@@ -827,6 +827,17 @@ Each entry carries its own closing status; the [CR index](../cr/README.md) is ca
 
 ### 1.2 Completed (chronological, latest first)
 
+- **v3.104.6** (2026-11-29) — **patch. Documentation only; no code, no migration — prod runs the same code as v3.104.5.** It records the 2026-11-29 session:
+  - **PKO after the provider switch:**
+    - the old GoCardless connection kept delivering until 11-27 and failed on 11-28 with "Bank access has expired" (the roadmap had said 11-22); none of its rows were promoted;
+    - the late-posting check below the cutoffs is clean;
+    - the old connection is safe to delete in fintable.
+  - **Erste 2408 is ignored** (prod mapping 715): it is Kasia's spending account, already counted as *Kasia Spending*.
+  - **bank-feed `dbb7bc6`, deployed the same day:** fintable API v2.3.0 stopped returning disabled accounts from `GET /accounts` by default, so bank-feed now asks for them (`include_disabled=true`).
+  - **[CR106](../cr/cr-106-connect-and-switch-banks-in-fin.md):**
+    - drafted; both review passes; owner decisions recorded;
+    - **P1** (a stated cutoff on every new mapping) and **P2** (*Replaces…*, the `promote()` lock, the held-transactions warning) **built and reviewed on branch `cr106-p2`, deliberately unmerged**: they ship after the 2026-12-10 budget publish, with migration 094 (already on dev) applied to prod first.
+  - **Two issues logged:** `refresh()` defaults to 14 days against its documented 30; `netWorthBridge.test.js` fails by one cent on dev data.
 - **v3.104.5** (2026-11-22) — **patch. Fix: the holdings ingest failed every day from 11-14, and left Fidelity Stocks' snapshots partial** (no migration). NVDA (a real 100-share purchase in Fidelity Stocks) first came through the feed on 11-14. It already existed as security 218 from the statement importer, so the ingest's INSERT hit `securities.ticker` UNIQUE. With no isolation, Bond and Options got no snapshot after 11-13, and Stocks kept 8 headers claiming 31 positions over 22–23 rows ($84k–$98k short). `ingestHoldings` now adopts an existing security with the same listed ticker and adds the `fintable:` mapping; each account is ingested in its own transaction, and a failure lands in `summary.failed` (logged) without stopping the next account. 11-14 → 11-21 re-ingested on dev and prod before the release, Options excluded by owner decision; every snapshot now matches its header. Also in this release, docs only: PKO's move from GoCardless to Enable Banking (mappings 360–365 re-pointed with cutoffs; bank-feed `312cc38` fixed its drift check) — see §3.
 - **v3.104.4** (2026-11-21) — **patch. Budget Builder grid polish** (no migration, frontend only). Grid controls share one height and radius and draw no border until their row is hovered or they have focus; number fields fill their cell and right-align with the computed figures; the Fixed field shows its amount grouped ("500,000") and the raw number while typing; the roll picker is an inline ↪ after the currency instead of a second line; a one-month split's two pickers sit side by side; an itemised line's Fixed cell reads "Σ 56,261".
 - **v3.104.3** (2026-11-21) — **patch. Fix: *Edit as a new draft* refused builds whose estimate was re-finalised** (no migration). v8 was cut from LE-11-26 id 12, superseded on 11-20 by a re-finalised LE-11-26 (id 13); the button reused id 12 and the server refused it, calling it "a draft". It now falls back to the newest final LE of that year (the New draft row's choice) and says so; the server message names a superseded LE as superseded.
