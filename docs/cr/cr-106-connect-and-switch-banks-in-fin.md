@@ -1,6 +1,6 @@
 # CR106 — Connect a bank, and switch its provider, without leaving fin — IN-PROGRESS
 
-**Status:** IN-PROGRESS 2026-11-29 — **rev 3**, owner decisions recorded (§8). **P1 built** on branch `cr106-p1` (§4.2), held until after the 2026-12-10 publish; P2 next. Pass 1 (`cr-technical-reviewer`) **REVISE** on rev 1 → rev 2.
+**Status:** IN-PROGRESS 2026-11-29 — **rev 3**, owner decisions recorded (§8). **P1 and P2 built** on branches `cr106-p1` → `cr106-p2` (§4.2, §4.3), held until after the 2026-12-10 publish (P2 adds a lock to `promote()`, so no P2 deploy 12-03 → 12-10). P3 deferred. Pass 1 (`cr-technical-reviewer`) **REVISE** on rev 1 → rev 2.
 Pass 2 (`cr-signoff-pm`) **GO on four conditions for P1 + P2, P3 deferred** → rev 3 applies them (§9).
 The owner answered all five §8 questions on 2026-11-29, each with the recommended option.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress).
