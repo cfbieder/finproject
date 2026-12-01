@@ -50,7 +50,8 @@ async function manualBalanceReconcile({ asOf = null, tolerance = 0.01 } = {}) {
       -- an aggregation node, not something you calibrate directly. Active only.
       SELECT a.id AS account_id, a.name, a.account_type, a.currency,
              a.opening_balance, a.opening_balance_date,
-             a.manual_reconcile_mode, a.manual_holdings_enabled
+             a.manual_reconcile_mode, a.manual_holdings_enabled,
+             a.reconcile_offset_category_id
       FROM accounts a
       WHERE a.section = 'balance_sheet'
         AND a.is_active = TRUE
@@ -98,6 +99,8 @@ async function manualBalanceReconcile({ asOf = null, tolerance = 0.01 } = {}) {
       e.manual_reconcile_mode AS reconcile_mode,
       -- CR097: valued by its holdings register — the row's direct writes are refused.
       e.manual_holdings_enabled AS holdings_enabled,
+      -- CR107 P1: the category *book to a category* last used on this account.
+      e.reconcile_offset_category_id AS offset_category_id,
       -- the plug half of computed_balance, so the UI can offer "Reset opening"
       -- only where there is something to reset.
       ROUND(e.opening_balance, 2) AS opening_balance,

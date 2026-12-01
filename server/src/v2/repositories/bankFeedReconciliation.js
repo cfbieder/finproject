@@ -210,6 +210,8 @@ async function balanceReconcile({ asOf = null, tolerance = 0.01 } = {}) {
       m.feed_sign, m.feed_negate_tx, m.accrual_category_id,
       -- CR080: the category an accrue-mode account's yield books to, for display.
       (SELECT ac.name FROM accounts ac WHERE ac.id = m.accrual_category_id) AS accrual_category_name,
+      -- CR107 P1: the category *book to a category* last used on this account.
+      (SELECT a2.reconcile_offset_category_id FROM accounts a2 WHERE a2.id = c.account_id) AS offset_category_id,
       -- The latest month-end MTM mark on/before the as-of date, and the latest COMPLETED
       -- month-end. A brokerage row is reconciled by an MTM entry, not by re-anchoring, so
       -- "Last calibrated" never shows it; these let the page say when it was last marked and

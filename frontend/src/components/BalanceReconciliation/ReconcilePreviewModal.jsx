@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import Modal from "../Modal/Modal.jsx";
+import Rest from "../../js/rest.js";
+import AccountPicker, { buildHierarchyOptions } from "../AccountPicker/AccountPicker.jsx";
 import "./ReconcilePreviewModal.css";
 
 /**
@@ -33,6 +35,11 @@ export default function ReconcilePreviewModal({
   // CR107 P0 — "feed" (bank-feed page) or "statement" (manual page: a balance the
   // owner typed, compared and booked on that balance's own date).
   source = "feed",
+  // CR107 P1 — "book the difference to a category": the parent runs the adjust
+  // dry run (onAdjustPreview(categoryId)), and returns to the account's own mode
+  // preview (onBack). Absent → the option is not offered.
+  onAdjustPreview,
+  onBack,
 }) {
   // CR089 P1 — which feed OBSERVATION this row marks against. It used to be a page-level box
   // that applied to every row reconciled while it was set; it is now this row's own question,
@@ -46,11 +53,25 @@ export default function ReconcilePreviewModal({
   // the figures change (a new observation is a new number to check).
   const [forceAck, setForceAck] = useState(false);
   useEffect(() => { setForceAck(false); }, [preview]);
+  // CR107 P1 — the category picker, and whether to remember the choice (owner
+  // decision §8 Q1: remembered per account, so ticked by default).
+  const [pickCategory, setPickCategory] = useState(false);
+  const [categoryId, setCategoryId] = useState("");
+  const [remember, setRemember] = useState(true);
+  useEffect(() => {
+    setPickCategory(false);
+    setRemember(true);
+    setCategoryId(account?.offset_category_id ?? (account?.reconcile_mode === "accrue" ? account?.accrual_category_id : null) ?? "");
+  }, [account]);
+  // Back (or any new preview of a different kind) closes the picker, or the mode's
+  // Apply would stay withdrawn on the mode preview it returned to.
+  useEffect(() => { setPickCategory(false); }, [preview?.mode]);
 
   if (!open || !account) return null;
 
   const ccy = account.currency ? ` ${account.currency}` : "";
   const mode = preview?.mode || account.reconcile_mode || "calibrate";
+  const isAdjust = mode === "adjust";
 
   // A refused run (accrue's yield guard, mtm's stale/implausible guards, the
   // Quicken-anchor block) returns applied:false with a reason. There is nothing
@@ -73,7 +94,17 @@ export default function ReconcilePreviewModal({
   // one gets approved.
   const rows = [];
   const fromStatement = source === "statement";
-  if (preview && fromStatement) {
+  if (preview && isAdjust) {
+    // One ordinary transaction, on the comparison date, to the named category.
+    rows.push(fromStatement
+      ? ["Statement dated", `${preview.entered_date ?? preview.date ?? "—"}`]
+      : ["Feed observation", `${preview.feed_date ?? "—"}`]);
+    rows.push([fromStatement ? "Statement balance" : "Bank reports (fin sign)", `${fmtNum(preview.expected)}${ccy}`]);
+    rows.push(["Fin on that date", `${fmtNum(preview.computed)}${ccy}`]);
+    rows.push(["Books", `${fmtNum(preview.amount)}${ccy}`]);
+    rows.push(["To category", preview.category_name || "—"]);
+    rows.push(["Dated", `${preview.date ?? "—"}`]);
+  } else if (preview && fromStatement) {
     // One date: the statement's. Fin is measured on it and anything booked is dated it.
     rows.push(["Statement dated", `${preview.entered_date ?? "—"}`]);
     rows.push(["Statement balance", `${fmtNum(preview.entered_balance)}${ccy}`]);
@@ -137,20 +168,30 @@ export default function ReconcilePreviewModal({
           On a stale preview the figures shown are the server's CURRENT ones
           (from the 409), so the action is to approve THOSE — not to re-preview,
           which would recompute from the un-synced cache and stale again. */}
-      {!refused && (
+      {isAdjust && onBack && (
+        <button type="button" className="btn btn--ghost" onClick={onBack} disabled={busy}>
+          Back
+        </button>
+      )}
+      {/* With the category picker open, the mode's Apply would book the MODE (an
+          mtm mark, a re-anchor), not the category just picked — so it goes, and
+          "Preview booking" is the way forward. */}
+      {!refused && !(pickCategory && !isAdjust) && (
         <button
           type="button"
           className={`btn ${isReAnchor ? "btn--danger" : "btn--primary"}`}
-          onClick={onApply}
-          disabled={!preview || busy}
+          onClick={() => onApply(isAdjust ? { remember } : undefined)}
+          disabled={!preview || busy || (isAdjust && Math.abs(Number(preview?.amount) || 0) < 0.01)}
         >
           {busy
             ? "Working…"
             : stale
               ? "Apply updated figures"
-              : isReAnchor
-                ? "Re-anchor"
-                : "Apply"}
+              : isAdjust
+                ? `Book to ${preview?.category_name || "category"}`
+                : isReAnchor
+                  ? "Re-anchor"
+                  : "Apply"}
         </button>
       )}
     </div>
@@ -164,7 +205,9 @@ export default function ReconcilePreviewModal({
       title={
         refused
           ? "Not booked"
-          : isReAnchor
+          : isAdjust
+            ? "Book the difference to a category"
+            : isReAnchor
             ? "Re-anchor opening balance"
             : fromStatement
               ? "Reconcile to statement"
@@ -173,7 +216,9 @@ export default function ReconcilePreviewModal({
       description={
         refused
           ? "This account will not reconcile in its current state. Nothing will be written — the figures below are what was computed, and why it was rejected."
-          : isReAnchor
+          : isAdjust
+            ? "One ordinary transaction, dated on the comparison date — the same row you would type on Manual entry. Nothing is written until you confirm."
+            : isReAnchor
             ? "Re-anchoring shifts every historical date on this account by one constant. Nothing is written until you confirm."
             : "Nothing is written until you confirm."
       }
@@ -321,6 +366,49 @@ export default function ReconcilePreviewModal({
           </div>
         )}
 
+        {isAdjust && preview && Math.abs(Number(preview.amount) || 0) < 0.01 && (
+          <p className="rpm__muted" role="status">
+            Nothing to book — fin already matches on {preview.date}.
+          </p>
+        )}
+
+        {isAdjust && preview && Math.abs(Number(preview.amount) || 0) >= 0.01 && (
+          <label className="rpm__override-ack">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              disabled={busy}
+            />
+            Remember {preview.category_name || "this category"} for this account
+          </label>
+        )}
+
+        {/* CR107 P1 — book the difference to a category instead. Offered on any
+            preview of the account's own mode, and as the way forward on a refusal:
+            a gap that fails the yield test is usually not yield. */}
+        {onAdjustPreview && preview && !isAdjust && (
+          <div className="rpm__override">
+            {!pickCategory ? (
+              <button
+                type="button"
+                className={`btn ${refused ? "btn--primary" : "btn--ghost"}`}
+                onClick={() => setPickCategory(true)}
+                disabled={busy}
+              >
+                Book the difference to a category instead…
+              </button>
+            ) : (
+              <OffsetCategoryField
+                value={categoryId}
+                onChange={setCategoryId}
+                disabled={busy}
+                onPreview={() => onAdjustPreview(Number(categoryId))}
+              />
+            )}
+          </div>
+        )}
+
         {stale && (
           <p className="rpm__stale" role="alert">
             <strong>The figures moved and nothing was written.</strong> The numbers
@@ -335,5 +423,44 @@ export default function ReconcilePreviewModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * CR107 P1 — pick the income/expense category a difference books to. Active,
+ * leaf, P&L, never a transfer (the server refuses those too: a gap that is a
+ * transfer is a missing transaction). Selects by id (AccountPicker).
+ */
+function OffsetCategoryField({ value, onChange, disabled, onPreview }) {
+  const [options, setOptions] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await Rest.fetchAccountsV2({ activeOnly: true, leafOnly: true });
+        const eligible = (rows || []).filter((a) => a.section === "profit_loss" && !a.is_transfer);
+        if (!cancelled) setOptions(buildHierarchyOptions(eligible));
+      } catch (e) {
+        if (!cancelled) setError(e.message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  if (error) return <p className="rpm__error" role="alert">Could not load categories — {error}</p>;
+  if (!options) return <p className="rpm__loading">Loading categories…</p>;
+  return (
+    <div className="rpm__observation">
+      <span className="rpm__observation-label">Book the difference to</span>
+      <AccountPicker value={value} options={options} onChange={onChange} placeholder="Type a category…" />
+      <button
+        type="button"
+        className="btn btn--secondary"
+        onClick={onPreview}
+        disabled={disabled || !value}
+      >
+        Preview booking
+      </button>
+    </div>
   );
 }

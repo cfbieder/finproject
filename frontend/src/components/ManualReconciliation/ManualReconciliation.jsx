@@ -226,10 +226,28 @@ export default function ManualReconciliation() {
     }
   };
 
+  // CR107 P1 — preview booking the difference to a category instead of the mode.
+  const runAdjustPreview = async (categoryId) => {
+    const a = preview?.account;
+    if (!a) return;
+    setPreview({ account: a, data: null, error: null, stale: false });
+    setPreviewBusy(true);
+    try {
+      const res = await Rest.post(`/manual-calibration/reconcile/${a.account_id}`, {
+        dryRun: true, action: "adjust", categoryId,
+      });
+      setPreview((p) => (p ? { ...p, data: res } : p));
+    } catch (err) {
+      setPreview((p) => (p ? { ...p, error: `Could not compute the preview — ${err.message}` } : p));
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
+
   // Apply what the preview showed. `force` is the dialog's "Book anyway" on a
   // refused (implausible) mtm. The approved figures travel as `expect`; the server
   // answers 409 with its current ones if anything moved, and writes nothing.
-  const doReconcile = async (force = false) => {
+  const doReconcile = async (force = false, opts = {}) => {
     const a = preview?.account;
     const d = preview?.data;
     if (!a || !d) return;
@@ -237,14 +255,26 @@ export default function ManualReconciliation() {
     setReconcilingId(a.account_id);
     setMsg(null);
     try {
-      const expect = d.mode === "mtm"
-        ? { entered_date: d.entered_date, entered_balance: d.entered_balance, mtm_amount: d.mtm_amount }
-        : { entered_date: d.entered_date, sum_tx: d.sum_tx, new_opening: d.new_opening };
-      const res = await Rest.post(`/manual-calibration/reconcile/${a.account_id}`, {
-        dryRun: false, expect, ...(force === true ? { force: true } : {}),
-      });
+      const body = d.mode === "adjust"
+        ? {
+            dryRun: false, action: "adjust", categoryId: d.category_id, remember: opts.remember === true,
+            expect: { date: d.date, amount: d.amount, category_id: d.category_id },
+          }
+        : {
+            dryRun: false,
+            expect: d.mode === "mtm"
+              ? { entered_date: d.entered_date, entered_balance: d.entered_balance, mtm_amount: d.mtm_amount }
+              : { entered_date: d.entered_date, sum_tx: d.sum_tx, new_opening: d.new_opening },
+            ...(force === true ? { force: true } : {}),
+          };
+      const res = await Rest.post(`/manual-calibration/reconcile/${a.account_id}`, body);
       setMsg(
-        res.mode === "mtm"
+        res.mode === "adjust" && res.applied === false
+          ? `${a.name}: NOT booked — ${res.note || "refused"}`
+          : res.mode === "adjust"
+          ? `${a.name}: booked ${fmtNum(res.amount)} ${a.currency} to ${res.category_name} dated ${res.date}` +
+              (res.remembered ? ` (remembered for this account)` : "")
+          : res.mode === "mtm"
           ? res.applied
             ? `${a.name}: booked MTM ${fmtNum(res.mtm_amount)} dated ${res.month_end}` +
                 (res.note ? ` — ${res.note}` : "")
@@ -544,8 +574,10 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
         stale={preview?.stale === true}
         fmtNum={fmtNum}
         onCancel={() => setPreview(null)}
-        onApply={() => doReconcile()}
+        onApply={(opts) => doReconcile(false, opts)}
         onForce={() => doReconcile(true)}
+        onAdjustPreview={runAdjustPreview}
+        onBack={() => preview?.account && askReconcile(preview.account)}
       />
 
       {/* Reset opening has its own preview, on the Radix `<Modal>` — the figures

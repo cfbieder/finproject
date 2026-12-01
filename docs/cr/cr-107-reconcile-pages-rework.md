@@ -1,7 +1,7 @@
 # CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — DRAFT
 
 **Status:** **PLANNED** 2026-12-01 — **rev 4**. Pass 2 (`cr-signoff-pm`) on rev 3: **GO P0 now · GO P1 after CR106 merges · P2 cut to what P1 leaves uncovered · GO P3a · P3b DEFERRED** past the December close; rev 4 applies its nine conditions (§10). UI review (`ui-design-reviewer`, owner-requested) **REVISE** on rev 1 → rev 2; pass 1 (`cr-technical-reviewer`) **REVISE** on rev 2 → rev 3 applies all twelve findings (§10).
-**P0 LIVE v3.105.0 (2026-12-01)** (§12). Next: P1 after CR106 merges to main (after 12-10). Owner decisions §8 all taken 2026-12-01.
+**P0 LIVE v3.105.0 (2026-12-01)** (§12). **P1 BUILT 2026-12-01 on branch `cr107-p1`** (§13) — ships after CR106 merges to main (after 12-10), migration 095 to prod first. Owner decisions §8 all taken 2026-12-01.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress) · live defect in [§3](../current/project-roadmap.md#3-known-issues).
 **Track:** v3 · **Migrations:** one, P1 only (the remembered offset category, §4.2). Number **not claimed** — claim it by writing the file and its `migrations.md` row at build time (CR106 holds 094).
 **Repos:** fin only.
@@ -424,6 +424,46 @@ Sequence confirmed: P0 can ship alone; accrue `expect` lands in P2's server part
 - **Data the new view exposes** (owner): PKO - Deposits −209,744 at 09/30 (typed 609,744 matches CVC
   VIII's figure — likely a typo); PKO TFI (0 on 10/30) and US - Nokomis (0 on 07/28) are zeros dated
   before the money left.
+
+## 13. P1 build record (2026-12-01, branch `cr107-p1`)
+
+- **Migration 095** `accounts.reconcile_offset_category_id` (nullable FK → accounts, ON DELETE SET NULL).
+  Applied to dev through `migrate.js` (a first `psql -f` apply was corrected the same session — it
+  writes no ledger row). Not on prod; it goes first at the P1 deploy, after CR106's 094.
+- **Server**: `services/reconcileAdjust.js` books ONE ordinary row, `source='reconcile_adjust'`,
+  `Reconcile adjustment`, on the comparison date; category must be P&L, not a transfer, active;
+  `expect {date, amount, category_id}` → 409; zero difference writes nothing; `remember` writes the
+  one column (the generic account update's whitelist does not include it). `action:'adjust'` on both
+  reconcile routes. Manual: typed date, fin counted over every source in the window. Fed: the
+  observation accrue would pick — `selectObservation()` **extracted from `accrue()` unchanged** (its
+  45 tests pass), `balanceDate` pins, `force` drops the dirty-window filter. Both lists return
+  `offset_category_id`.
+- **Dedupe**: BOTH upload paths exclude `reconcile_adjust` — the commit path (`refreshBankFeedV2`)
+  that pass 1 named and the **preview** path (`manualStatementImport.classifyRows`), found at build:
+  with one candidate the matcher is amount + date + currency only.
+- **Dialog**: "Book the difference to a category instead…" (AccountPicker by id; active leaf P&L,
+  no transfers), pre-filled with the remembered category, or the accrual category on an accrue
+  account; adjust preview rows; "Remember" ticked by default; Back. On a refusal it is the primary
+  way forward. **Found while rendering**: with the picker open the footer still offered the mode's
+  Apply (book an MTM after picking a category) — withdrawn while the picker is open.
+- **Verified**: 11 new server tests (Tradier case, remember, refusals, zero, stale, manual + fed
+  liability signs, pinned observation, upload-dedupe with a control); full frontend 857; rendered
+  both themes against dev with dry runs only (Tradier → Option Trade; refused Wise → Interest
+  Income pre-filled, 21.89 on 2026-11-20).
+- **Code review** (`code-quality-reviewer`): nothing must-fix; the `selectObservation` extraction
+  confirmed line-for-line identical. Applied: a refused fed adjust (the apply re-syncs, so every
+  window can turn dirty) was reported as "booked NaN" — now "NOT booked — reason"; Back left the
+  picker open and the mode's Apply withdrawn; fed adjust refuses `bookDate` (it would measure fin and
+  the bank on different days); an unknown `action` is refused before any mode refusal.
+- ⚠️ **Carried to P3a — the fed list does not measure what an adjust closes.** The fed list's
+  `computed` is opening + Σ ALL transactions (no date cap, no window floor,
+  `bankFeedReconciliation.js:147-152`) against the newest feed balance, while adjust closes the gap at
+  the observation's `book_date`. After an adjust the row can still show drift (fin rows after
+  `book_date` the newest observation lacks — transient; rows below the floor — permanent), and
+  `mtm_current_to` counts only `source='mtm'`, so an mtm-mode row closed by adjust never reads
+  *current*. Accrue and calibrate share the mismatch; it is the fed twin of the §1.1 defect P0 fixed
+  on the manual side. P3a's shared row compares on one stated date for fed rows too, and should let
+  `mtm_current_to` accept a `reconcile_adjust` on/after the month-end.
 
 ## 11. Done when
 

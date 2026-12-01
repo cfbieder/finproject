@@ -29,6 +29,7 @@ const { sumWithinBalanceWindow, BALANCE_WINDOW_FLOOR_SQL } = require('./openingB
 const db = require('../db');
 const { ingestBalances } = require('./refreshBankFeedV2');
 const { usdBaseAmount } = require('./fx');
+const { bookAdjustment } = require('./reconcileAdjust');
 
 const UNREALIZED_GL_CATEGORY_ID = 88; // accounts.id "Unrealized G/L" (expense)
 const MTM_SOURCE = 'mtm';
@@ -84,7 +85,10 @@ function expectedFromFeed(m, feedVal) {
  *   `undefined` on every feed reconcile and offer Apply on a run that could not
  *   succeed (only reconcileManual set the equivalent `blocked`).
  */
-async function reconcileToFeed(accountId, { asOf = null, dryRun = false, force = false, bookDate = null, balanceDate = null, expect = null, liveFeedAccountIds = null } = {}) {
+async function reconcileToFeed(accountId, {
+  asOf = null, dryRun = false, force = false, bookDate = null, balanceDate = null, expect = null,
+  liveFeedAccountIds = null, action = null, categoryId = null, remember = false,
+} = {}) {
   // Pre-flight (no transaction): load mapping, and for 'mtm' make sure the target
   // month-end balance is cached — the daily cron only caches recent snapshots, so
   // a month-end may be absent locally while the bank-feed service still has it.
@@ -97,6 +101,13 @@ async function reconcileToFeed(accountId, { asOf = null, dryRun = false, force =
     [accountId]
   )).rows[0];
   if (!m) throw new Error(`account ${accountId} has no bank-feed mapping`);
+  // Validate the action before any refusal can answer for the mode instead.
+  if (action != null && action !== 'adjust') throw new Error(`unknown action '${action}'`);
+  // An adjustment is dated on the day its observation speaks for; a separate
+  // bookDate would measure fin on a different day from the bank figure.
+  if (action === 'adjust' && bookDate) {
+    throw new Error('bookDate does not apply to an adjustment — pin the observation with balanceDate');
+  }
   if (m.ignored) throw new Error(`account ${accountId} mapping is ignored`);
 
   // ── CR060: refuse to reconcile a mapping that points at nothing ────────────
@@ -133,6 +144,31 @@ async function reconcileToFeed(accountId, { asOf = null, dryRun = false, force =
     `SELECT COALESCE($1::date, CURRENT_DATE)::text AS d`, [asOf]
   )).rows[0].d;
 
+  // ── CR107 P1: book the difference to a category the owner names ─────────────
+  // Measured against the same observation accrue would pick (selectObservation:
+  // the day the observation can speak for, the dirty-window filter unless `force`,
+  // `balanceDate` to pin one). Fin on that day counts EVERY source. Any mode.
+  if (action === 'adjust') {
+    return db.transaction(async (client) => {
+      const sel = await selectObservation(client, m, accountId, asOfDate, balanceDate, force, 'adjust');
+      if (sel.refusal) return sel.refusal;
+      const { obs } = sel;
+      const date = (await client.query(
+        `SELECT $1::date::text AS d`, [obs.book_date]
+      )).rows[0].d;
+      const sumTx = await sumWithinBalanceWindow(client, accountId, date);
+      const feedVal = Number(obs.balance);
+      return bookAdjustment(client, {
+        accountId, currency: m.currency, date,
+        expected: expectedFromFeed(m, feedVal),
+        computed: Math.round((Number(m.opening_balance) + sumTx) * 100) / 100,
+        categoryId, dryRun, expect, remember,
+        extra: {
+          name: m.name, feed_date: obs.balance_date, feed_synced_on: obs.synced_on, feed_balance: feedVal,
+        },
+      });
+    });
+  }
   if (m.reconcile_mode === 'mtm') {
     // Booking target: an explicit bookDate is used verbatim (lets the user align
     // the entry to a quarter/year-end); otherwise snap asOf to its month-end
@@ -452,36 +488,12 @@ async function mtm(client, accountId, m, monthEnd, dryRun, force = false, markAg
 }
 
 /**
- * CR080 `accrue` — book the yield a feed reports in its BALANCE but never posts
- * as a transaction (Wise Assets: the money sits in a money-market fund, and the
- * feed delivers only the monthly service fee charged against the yield).
- *
- * Deliberately a SIBLING of `mtm()` rather than a parameterization of it. The two
- * share the plug arithmetic and little else: mtm's month-end snap, flat-run
- * detection and %-of-balance threshold are all wrong here, and threading four
- * behaviour flags through one function to express that would be harder to read —
- * and riskier to a working mtm — than the ~20 lines they have in common.
- *
- * Three things differ from mtm, and each is the fix to a specific way this can lie:
- *
- *   1. The booking date is the OBSERVATION'S OWN `balance_date`, and only an
- *      observation the feed synced AFTER that day ended is eligible. Booking on
- *      the click date against the newest row would turn any transaction fin has
- *      recorded ahead of the feed into "yield" — near-certain on an active day
- *      with a feed that syncs in the small hours (CR065 §11).
- *   2. The category comes from the mapping and there is NO default. Falling back
- *      to Unrealized G/L would silently reintroduce the exact defect CR080 exists
- *      to fix: yield booked to an expense category, invisible to income and tax.
- *   3. The guard is a RATE, not a share of balance — see ACCRUAL_MIN/MAX_APY.
+ * Which feed observation a run measures against, and the day it can speak for
+ * (`book_date`). Extracted from accrue() for CR107 P1 so `adjust` measures a fed
+ * account the same way — the reasoning below is accrue's, unchanged.
+ * @returns {Promise<{obs?: object, refusal?: object}>}
  */
-async function accrue(client, accountId, m, asOfDate, dryRun, force = false, balanceDate = null, entryDate = null) {
-  if (m.accrual_category_id == null) {
-    throw new Error(
-      `account ${accountId} (${m.name}) is set to 'accrue' but has no accrual_category_id — ` +
-      `set the income category this account's yield belongs to before reconciling`
-    );
-  }
-
+async function selectObservation(client, m, accountId, asOfDate, balanceDate, force, mode) {
   // ── Which day can this observation speak for? ────────────────────────────────
   //
   // NOT the date it is labelled with. Measured across this feed's whole history,
@@ -603,15 +615,15 @@ async function accrue(client, accountId, m, asOfDate, dryRun, force = false, bal
   if (!obs && !balanceDate && !force) {
     const anyAtAll = (await client.query(pickSql(false), pickParams(false))).rows[0];
     if (anyAtAll) {
-      return {
-        account_id: accountId, name: m.name, mode: 'accrue',
+      return { refusal: {
+        account_id: accountId, name: m.name, mode,
         feed_date: anyAtAll.balance_date, feed_synced_on: anyAtAll.synced_on,
         refused: true, applied: false, window_ambiguous: true,
         note: `every feed observation for this account was synced on a day that also carries ` +
           `transactions, so none can be compared against fin's ledger without counting those ` +
           `transactions as yield. The newest is dated ${anyAtAll.balance_date} (synced ` +
           `${anyAtAll.synced_on}). Wait for a quieter sync day, or pass force.`,
-      };
+      } };
     }
   }
 
@@ -622,6 +634,43 @@ async function accrue(client, accountId, m, asOfDate, dryRun, force = false, bal
       `observation to use.`
     );
   }
+  return { obs };
+}
+
+/**
+ * CR080 `accrue` — book the yield a feed reports in its BALANCE but never posts
+ * as a transaction (Wise Assets: the money sits in a money-market fund, and the
+ * feed delivers only the monthly service fee charged against the yield).
+ *
+ * Deliberately a SIBLING of `mtm()` rather than a parameterization of it. The two
+ * share the plug arithmetic and little else: mtm's month-end snap, flat-run
+ * detection and %-of-balance threshold are all wrong here, and threading four
+ * behaviour flags through one function to express that would be harder to read —
+ * and riskier to a working mtm — than the ~20 lines they have in common.
+ *
+ * Three things differ from mtm, and each is the fix to a specific way this can lie:
+ *
+ *   1. The booking date is the OBSERVATION'S OWN `balance_date`, and only an
+ *      observation the feed synced AFTER that day ended is eligible. Booking on
+ *      the click date against the newest row would turn any transaction fin has
+ *      recorded ahead of the feed into "yield" — near-certain on an active day
+ *      with a feed that syncs in the small hours (CR065 §11).
+ *   2. The category comes from the mapping and there is NO default. Falling back
+ *      to Unrealized G/L would silently reintroduce the exact defect CR080 exists
+ *      to fix: yield booked to an expense category, invisible to income and tax.
+ *   3. The guard is a RATE, not a share of balance — see ACCRUAL_MIN/MAX_APY.
+ */
+async function accrue(client, accountId, m, asOfDate, dryRun, force = false, balanceDate = null, entryDate = null) {
+  if (m.accrual_category_id == null) {
+    throw new Error(
+      `account ${accountId} (${m.name}) is set to 'accrue' but has no accrual_category_id — ` +
+      `set the income category this account's yield belongs to before reconciling`
+    );
+  }
+
+  const sel = await selectObservation(client, m, accountId, asOfDate, balanceDate, force, 'accrue');
+  if (sel.refusal) return sel.refusal;
+  const { obs } = sel;
 
   // An explicit entry date is used VERBATIM — the caller is saying when the row
   // is dated, not which observation measures it.

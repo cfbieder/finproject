@@ -516,6 +516,9 @@ async function promote() {
             WHERE account_id = $1
               AND currency = $2
               AND transaction_date BETWEEN $3::date - 1 AND $3::date + 1
+              -- CR107 P1: a reconcile adjustment is fin's own booking, not a bank
+              -- row; matching against it would drop a real row of the same amount.
+              AND source IS DISTINCT FROM 'reconcile_adjust'
           `, [r.fin_account_id, r.currency, r.transaction_date])).rows;
 
           const match = findPsMatch(

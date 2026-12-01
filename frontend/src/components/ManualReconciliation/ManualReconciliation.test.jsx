@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 
 const ROWS = [{
   account_id: 51, name: "CVC Fund VIII", account_type: "asset", currency: "EUR",
-  reconcile_mode: "mtm", holdings_enabled: false, opening_balance: 0,
+  reconcile_mode: "mtm", holdings_enabled: false, opening_balance: 0, offset_category_id: 76,
   computed_balance: 609844.37, comparison_date: "2026-09-30",
   tx_after_count: 5, tx_after_sum: 4580.01,
   entered_balance: 609744.37, entered_date: "2026-09-30",
@@ -30,6 +30,9 @@ vi.mock("../../js/rest.js", () => ({
     get: vi.fn(async () => ({ asOf: "2026-12-01", accounts: ROWS })),
     post: (...a) => post(...a),
     put: vi.fn(), patch: vi.fn(), del: vi.fn(), unwrap: (x) => x,
+    fetchAccountsV2: vi.fn(async () => [
+      { id: 76, name: "Option Trade", section: "profit_loss", is_transfer: false, parent_id: null },
+    ]),
   },
 }));
 
@@ -89,5 +92,31 @@ describe("ManualReconciliation (CR107 P0)", () => {
     await within(dialog).findByText(/The figures moved and nothing was written/);
     expect(within(dialog).getByText(/\(250\.00\) EUR/)).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Apply updated figures" })).toBeTruthy();
+  });
+
+  it("books the difference to the remembered category, sending action, expect and remember", async () => {
+    const ADJ = {
+      mode: "adjust", date: "2026-09-30", entered_date: "2026-09-30", expected: 609744.37,
+      computed: 609844.37, amount: -100, category_id: 76, category_name: "Option Trade",
+      refused: false, applied: false,
+    };
+    post.mockImplementation(async (url, body) => {
+      if (body?.action === "adjust") return body.dryRun ? ADJ : { ...ADJ, applied: true, remembered: true };
+      return body?.dryRun ? PREVIEW : { ...PREVIEW, applied: true };
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reconcile" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Book the difference to a category instead/ }));
+    const go = await within(dialog).findByRole("button", { name: "Preview booking" });
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(post.mock.calls.at(-1)[1]).toEqual({ dryRun: true, action: "adjust", categoryId: 76 }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Book to Option Trade" }));
+    await waitFor(() => expect(post.mock.calls.at(-1)[1]).toEqual({
+      dryRun: false, action: "adjust", categoryId: 76, remember: true,
+      expect: { date: "2026-09-30", amount: -100, category_id: 76 },
+    }));
+    await screen.findByText(/booked \(100\.00\) EUR to Option Trade dated 2026-09-30 \(remembered/);
   });
 });

@@ -29,6 +29,7 @@ const { sumWithinBalanceWindow, BALANCE_WINDOW_FLOOR_SQL } = require('./openingB
 const db = require('../db');
 const AppError = require('../utils/AppError');
 const { usdBaseAmount } = require('./fx');
+const { bookAdjustment } = require('./reconcileAdjust');
 
 const UNREALIZED_GL_CATEGORY_ID = 88; // accounts.id "Unrealized G/L" (expense)
 const MTM_SOURCE = 'mtm';
@@ -129,9 +130,15 @@ async function setManualBalanceTx(client, accountId, { balance, balanceDate = nu
  * @param {object|null} [opts.expect] the previewed figures; an apply whose figures
  *   differ throws PREVIEW_STALE (route → 409). mtm: {entered_date, entered_balance,
  *   mtm_amount}; calibrate: {entered_date, sum_tx, new_opening}.
+ * @param {string} [opts.action] 'adjust' (CR107 P1) books the difference as an ordinary
+ *   transaction to `categoryId` (else the account's remembered category) instead of the
+ *   account's mode; expect {date, amount, category_id}; `remember` stores the category.
  * @returns {Promise<object>} action summary; `refused` is always present.
  */
-async function reconcileManual(accountId, { asOf = null, dryRun = false, force = false, bookDate = null, expect = null } = {}) {
+async function reconcileManual(accountId, {
+  asOf = null, dryRun = false, force = false, bookDate = null, expect = null,
+  action = null, categoryId = null, remember = false,
+} = {}) {
   await assertNotRegisterManaged(db, accountId);
   const m = (await db.query(
     `SELECT a.name, a.account_type, a.currency, a.opening_balance,
@@ -180,6 +187,22 @@ async function reconcileManual(accountId, { asOf = null, dryRun = false, force =
       );
     }
   }
+
+  if (action === 'adjust') {
+    // Fin on D counts EVERY source (an mtm or adjustment already on D included) —
+    // the same figure the list compares, so booking the difference closes the row.
+    return db.transaction(async (client) => {
+      const sumTx = await sumWithinBalanceWindow(client, accountId, entry.balance_date);
+      return bookAdjustment(client, {
+        accountId, currency: m.currency, date: entry.balance_date,
+        expected: Number(entry.balance),
+        computed: Math.round((Number(m.opening_balance) + sumTx) * 100) / 100,
+        categoryId, dryRun, expect, remember,
+        extra: { name: m.name, entered_date: entry.balance_date, entered_balance: Number(entry.balance) },
+      });
+    });
+  }
+  if (action != null) throw AppError.badRequest(`unknown action '${action}'`);
 
   if (m.manual_reconcile_mode === 'mtm') {
     return db.transaction((client) => mtm(client, accountId, m, entry.balance_date, dryRun, force, expect));

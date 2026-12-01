@@ -224,9 +224,30 @@ export default function BalanceReconciliation() {
 
   const askReconcile = (a) => { runPreview(a); };
 
+  // CR107 P1 — preview booking the difference to a category. Measured against the
+  // observation the row's preview was pinned to, if any (never the mtm bookDate:
+  // an adjustment is dated on the day its observation speaks for).
+  const runAdjustPreview = async (categoryId) => {
+    const a = preview?.account;
+    if (!a) return;
+    const balanceDate = preview?.balanceDate || "";
+    setPreview({ account: a, balanceDate, data: null, error: null, stale: false });
+    setPreviewBusy(true);
+    try {
+      const res = await Rest.post(`/bank-feed/reconcile/${a.account_id}`, {
+        dryRun: true, action: "adjust", categoryId, ...(balanceDate ? { balanceDate } : {}),
+      });
+      setPreview({ account: a, balanceDate, data: res, error: null, stale: false });
+    } catch (err) {
+      setPreview({ account: a, balanceDate, data: null, error: err.message, stale: false });
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
+
   // `force` books a REFUSED mtm preview (the dialog's "Book anyway"); the
   // approved figures still travel as `expect`, so a number that moved is a 409.
-  const doReconcile = async (force = false) => {
+  const doReconcile = async (force = false, opts = {}) => {
     const a = preview?.account;
     if (!a) return;
     setPreviewBusy(true);
@@ -254,12 +275,26 @@ export default function BalanceReconciliation() {
           : a.reconcile_mode === "accrue"
             ? null
             : { new_opening: preview.data.new_opening, feed_date: preview.data.feed_date };
-      const body = reconcileBody(a, preview.balanceDate, {
-        dryRun: false, ...(expect ? { expect } : {}), ...(force === true ? { force: true } : {}),
-      });
+      const d = preview?.data;
+      const body = d?.mode === "adjust"
+        ? {
+            dryRun: false, action: "adjust", categoryId: d.category_id, remember: opts.remember === true,
+            expect: { date: d.date, amount: d.amount, category_id: d.category_id },
+            ...(preview.balanceDate ? { balanceDate: preview.balanceDate } : {}),
+          }
+        : reconcileBody(a, preview.balanceDate, {
+            dryRun: false, ...(expect ? { expect } : {}), ...(force === true ? { force: true } : {}),
+          });
       const res = await Rest.post(`/bank-feed/reconcile/${a.account_id}`, body);
       setReconcileMsg(
-        res.mode === "mtm"
+        res.mode === "adjust"
+          // The apply re-syncs first, so a run previewed fine can come back refused
+          // (every observation's window now dirty): 200, applied:false, a note.
+          ? res.applied
+            ? `${a.name}: booked ${fmtNum(res.amount)} to ${res.category_name} dated ${res.date}` +
+                (res.remembered ? " (remembered for this account)" : "")
+            : `${a.name}: NOT booked — ${res.note || "refused"}`
+          : res.mode === "mtm"
           ? `${a.name}: booked MTM entry ${fmtNum(res.mtm_amount)} dated ${res.month_end}` +
               (res.removed_read_override ? " (read-override removed)" : "") +
               (res.note ? ` — ${res.note}` : "")
@@ -866,7 +901,9 @@ export default function BalanceReconciliation() {
         balanceDate={preview?.balanceDate || ""}
         onBalanceDateChange={(d) => preview?.account && runPreview(preview.account, d)}
         onCancel={() => setPreview(null)}
-        onApply={() => doReconcile()}
+        onApply={(opts) => doReconcile(false, opts)}
+        onAdjustPreview={runAdjustPreview}
+        onBack={() => preview?.account && runPreview(preview.account, preview.balanceDate || "")}
         onForce={() => doReconcile(true)}
       />
 

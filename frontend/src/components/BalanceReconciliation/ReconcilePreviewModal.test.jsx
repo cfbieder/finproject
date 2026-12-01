@@ -1,6 +1,19 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import ReconcilePreviewModal from "./ReconcilePreviewModal.jsx";
+import { waitFor } from "@testing-library/react";
+
+vi.mock("../../js/rest.js", () => ({
+  default: {
+    fetchAccountsV2: vi.fn(async () => [
+      { id: 74, name: "Interest Income", section: "profit_loss", is_transfer: false, parent_id: null },
+      { id: 76, name: "Option Trade", section: "profit_loss", is_transfer: false, parent_id: null },
+      { id: 90, name: "Transfer - Bank", section: "profit_loss", is_transfer: true, parent_id: null },
+      { id: 210, name: "Tradier", section: "balance_sheet", is_transfer: false, parent_id: null },
+    ]),
+  },
+}));
+
+const { default: ReconcilePreviewModal } = await import("./ReconcilePreviewModal.jsx");
 
 /**
  * The refused state (CR080 guards + CR087 P0c preview).
@@ -217,5 +230,79 @@ describe("ReconcilePreviewModal — statement source (CR107 P0)", () => {
     expect(screen.getByText("MTM entry (replaces it)")).toBeTruthy();
     const net = screen.getByText("Net change").parentElement;
     expect(net.textContent).toContain("0.00");
+  });
+});
+
+describe("ReconcilePreviewModal — book to a category (CR107 P1)", () => {
+  const tradier = { account_id: 210, name: "Tradier", currency: "USD", reconcile_mode: "calibrate", offset_category_id: 76 };
+  const adjust = {
+    mode: "adjust", date: "2026-08-31", entered_date: "2026-08-31", expected: 6722, computed: 6488,
+    amount: 234, category_id: 76, category_name: "Option Trade", refused: false, applied: false,
+  };
+
+  it("shows the booking and passes 'remember' (ticked by default) to Apply", () => {
+    const onApply = vi.fn();
+    render(
+      <ReconcilePreviewModal open source="statement" preview={adjust} account={tradier} busy={false}
+        error={null} stale={false} onCancel={() => {}} onApply={onApply} fmtNum={fmtNum}
+        onAdjustPreview={() => {}} onBack={() => {}} />
+    );
+    expect(screen.getByText("Book the difference to a category")).toBeTruthy();
+    expect(screen.getByText("Option Trade")).toBeTruthy();
+    const remember = screen.getByRole("checkbox", { name: /Remember Option Trade for this account/ });
+    expect(remember.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Book to Option Trade" }));
+    expect(onApply).toHaveBeenLastCalledWith({ remember: true });
+    fireEvent.click(remember);
+    fireEvent.click(screen.getByRole("button", { name: "Book to Option Trade" }));
+    expect(onApply).toHaveBeenLastCalledWith({ remember: false });
+  });
+
+  it("a refused accrue offers it as the way forward, pre-filled with the accrual category", async () => {
+    const onAdjustPreview = vi.fn();
+    render(
+      <ReconcilePreviewModal open preview={refusedPreview}
+        account={{ ...account, accrual_category_id: 74 }} busy={false} error={null} stale={false}
+        onCancel={() => {}} onApply={() => {}} fmtNum={fmtNum} onAdjustPreview={onAdjustPreview} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Book the difference to a category instead/ }));
+    const go = await screen.findByRole("button", { name: "Preview booking" });
+    // the mode's Apply must not sit beside a picked category
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    expect(onAdjustPreview).toHaveBeenCalledWith(74);
+  });
+
+  it("with the picker open on an ordinary preview, the mode's Apply is withdrawn", async () => {
+    render(
+      <ReconcilePreviewModal open preview={okPreview} account={account} busy={false} error={null}
+        stale={false} onCancel={() => {}} onApply={() => {}} fmtNum={fmtNum} onAdjustPreview={() => {}} />
+    );
+    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Book the difference to a category instead/ }));
+    await screen.findByRole("button", { name: "Preview booking" });
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  it("a zero difference says there is nothing to book", () => {
+    render(
+      <ReconcilePreviewModal open source="statement" preview={{ ...adjust, amount: 0 }} account={tradier}
+        busy={false} error={null} stale={false} onCancel={() => {}} onApply={() => {}} fmtNum={fmtNum} />
+    );
+    expect(screen.getByText(/Nothing to book — fin already matches on 2026-08-31/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Book to Option Trade" }).disabled).toBe(true);
+  });
+
+  it("Back to the mode preview closes the picker, so the mode's Apply returns", async () => {
+    const props = { open: true, account, busy: false, error: null, stale: false, onCancel: () => {},
+      onApply: () => {}, fmtNum, onAdjustPreview: () => {}, onBack: () => {} };
+    const { rerender } = render(<ReconcilePreviewModal {...props} preview={okPreview} />);
+    fireEvent.click(screen.getByRole("button", { name: /Book the difference to a category instead/ }));
+    await screen.findByRole("button", { name: "Preview booking" });
+    rerender(<ReconcilePreviewModal {...props} preview={{ ...okPreview, mode: "adjust", amount: 1, category_name: "X", date: "2026-08-30" }} />);
+    rerender(<ReconcilePreviewModal {...props} preview={okPreview} />);
+    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Preview booking" })).toBeNull();
   });
 });

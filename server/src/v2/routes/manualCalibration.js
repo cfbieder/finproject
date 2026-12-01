@@ -115,12 +115,16 @@ router.post('/reconcile/:accountId', async (req, res, next) => {
   try {
     const accountId = Number(req.params.accountId);
     if (!Number.isInteger(accountId)) return res.status(400).json({ error: 'invalid accountId' });
-    const { asOf = null, dryRun = false, force = false, bookDate = null, expect = null } = req.body || {};
+    const {
+      asOf = null, dryRun = false, force = false, bookDate = null, expect = null,
+      action = null, categoryId = null, remember = false,
+    } = req.body || {};
     validate.assertDateString(asOf, 'asOf', { optional: true });
     validate.assertDateString(bookDate, 'bookDate', { optional: true });
     const isDryRun = dryRun === true;
     const result = await reconcileManual(accountId, {
       asOf, dryRun: isDryRun, force: force === true, bookDate,
+      action, categoryId, remember: !isDryRun && remember === true,
       // Only an apply carries an expectation; a preview has nothing to compare to.
       expect: isDryRun || !expect || typeof expect !== 'object' ? null : expect,
     });

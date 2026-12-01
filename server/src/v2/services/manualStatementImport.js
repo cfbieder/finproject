@@ -87,7 +87,11 @@ async function classifyRows(accountId, parsedRows) {
     `SELECT id, account_id, amount, currency, transaction_date::text AS transaction_date,
             description1 AS description, source, bank_feed_external_id
      FROM transactions
-     WHERE account_id = $1 AND transaction_date BETWEEN $2::date - 1 AND $3::date + 1`,
+     WHERE account_id = $1 AND transaction_date BETWEEN $2::date - 1 AND $3::date + 1
+       -- CR107 P1: a reconcile adjustment is fin's own booking, not a bank row. With
+       -- one candidate the match is amount + date + currency only, so a real row of
+       -- the same amount would be classed a duplicate of it and never imported.
+       AND source IS DISTINCT FROM 'reconcile_adjust'`,
     [accountId, minDate, maxDate]
   );
   const existingExtIds = new Set(candidates.filter((c) => c.bank_feed_external_id).map((c) => c.bank_feed_external_id));
@@ -250,7 +254,8 @@ async function commit({ accountExternalId, csv, profileId, profile, statedBalanc
 module.exports = {
   preview,
   commit,
-  // pure helpers exposed for tests
+  // helpers exposed for tests
+  classifyRows,
   effFeedSign,
   finBalanceFromMagnitude,
   feedNativeAmount,

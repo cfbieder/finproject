@@ -32,7 +32,7 @@ Two things from it are worth carrying into every session:
   2026-11-29: clean). The old GoCardless PKO connection is failed and safe to delete in fintable. `Erste Bank Polska
   (2408)` is ignored (2026-11-29): it is Kasia's spending account, already counted as *Kasia Spending* — [roadmap §3](project-roadmap.md#3-known-issues).
   Doing such a switch without SQL: [CR106](../cr/cr-106-connect-and-switch-banks-in-fin.md) (P1 + P2 built on branch `cr106-p2`; merge + ship after 12-10 with migration 094 first; no P2 deploy 12-03 → 12-10).
-- **[CR107](../cr/cr-107-reconcile-pages-rework.md) P0 live v3.105.0** — Manual calibration compares and books on the statement's date, with a preview. It exposed owner data to fix: PKO - Deposits' 09/30 figure (609,744 = CVC VIII's, likely a typo), PKO TFI / US - Nokomis zeros dated before the money left, and three off-date marks (CR107 §9). P1 after CR106 merges.
+- **[CR107](../cr/cr-107-reconcile-pages-rework.md) P0 live v3.105.0** — Manual calibration compares and books on the statement's date, with a preview. It exposed owner data to fix: PKO - Deposits' 09/30 figure (609,744 = CVC VIII's, likely a typo), PKO TFI / US - Nokomis zeros dated before the money left, and three off-date marks (CR107 §9). P1 (book a gap to a chosen, remembered category; migration 095) built on branch `cr107-p1` — ships after CR106 merges, after 12-10.
 - ⚠️ **Owner:** revoke the retired Sheet share and delete its service-account key in Google Cloud
   ([CR059 §26](../cr/cr-059-fintable-api-ingestion.md); the code path is gone since 2026-09-15).
 - **#18** — a fresh DB enforces `fc_lines.line_type`'s CHECK while dev and prod do not, so a test can
