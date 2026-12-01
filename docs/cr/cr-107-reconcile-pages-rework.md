@@ -1,7 +1,7 @@
 # CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — DRAFT
 
 **Status:** **PLANNED** 2026-12-01 — **rev 4**. Pass 2 (`cr-signoff-pm`) on rev 3: **GO P0 now · GO P1 after CR106 merges · P2 cut to what P1 leaves uncovered · GO P3a · P3b DEFERRED** past the December close; rev 4 applies its nine conditions (§10). UI review (`ui-design-reviewer`, owner-requested) **REVISE** on rev 1 → rev 2; pass 1 (`cr-technical-reviewer`) **REVISE** on rev 2 → rev 3 applies all twelve findings (§10).
-**P0 LIVE v3.105.0 (2026-12-01)** (§12). **P1 BUILT 2026-12-01 on branch `cr107-p1`** (§13) — ships after CR106 merges to main (after 12-10), migration 095 to prod first. Owner decisions §8 all taken 2026-12-01.
+**P0 LIVE v3.105.0 (2026-12-01)** (§12). **P1 LIVE v3.106.0 (2026-12-01)** (§13) — shipped **before** CR106 by owner decision (§13). Owner decisions §8 all taken 2026-12-01.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress) · live defect in [§3](../current/project-roadmap.md#3-known-issues).
 **Track:** v3 · **Migrations:** one, P1 only (the remembered offset category, §4.2). Number **not claimed** — claim it by writing the file and its `migrations.md` row at build time (CR106 holds 094).
 **Repos:** fin only.
@@ -464,6 +464,13 @@ Sequence confirmed: P0 can ship alone; accrue `expect` lands in P2's server part
   *current*. Accrue and calibrate share the mismatch; it is the fed twin of the §1.1 defect P0 fixed
   on the manual side. P3a's shared row compares on one stated date for fed rows too, and should let
   `mtm_current_to` accept a `reconcile_adjust` on/after the month-end.
+- **Shipped ahead of CR106 — owner decision 2026-12-01**, departing from pass 2's "P1 after CR106
+  merges". That condition rested on the shared `refreshBankFeedV2.js`; checked before deciding: a
+  trial merge of `cr106-p2` with `cr107-p1` auto-merges every code file (only `migrations.md` rows
+  conflict), 094 and 095 touch different tables, and `migrate.js` applies whatever is missing (no
+  order guard), so 094 landing after 095 is fine. P1's only change near `promote()` is the dedupe
+  exclusion, a no-op on prod until an adjustment exists — so nothing the 12-03 → 12-10 publish reads
+  changes. Shipped before the blackout so the owner can use it for the November close.
 
 ## 11. Done when
 
