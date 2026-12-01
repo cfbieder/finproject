@@ -7,7 +7,7 @@
 > Every budget cut has come from MOVING what changes on a different clock, never deleting what is true
 > (history in the 2026-11-03 log).
 
-**Last updated:** 2026-12-01 · **Live version:** **v3.104.6** (see `VERSION` / git tags) — release log: [roadmap §1.2](project-roadmap.md#12-completed-chronological-latest-first).
+**Last updated:** 2026-12-01 · **Live version:** **v3.105.0** (see `VERSION` / git tags) — release log: [roadmap §1.2](project-roadmap.md#12-completed-chronological-latest-first).
 
 ## Current phase
 **Moved to [current-phase.md](current-phase.md)** — it changes on a regenerate, not on a release.
@@ -32,7 +32,7 @@ Two things from it are worth carrying into every session:
   2026-11-29: clean). The old GoCardless PKO connection is failed and safe to delete in fintable. `Erste Bank Polska
   (2408)` is ignored (2026-11-29): it is Kasia's spending account, already counted as *Kasia Spending* — [roadmap §3](project-roadmap.md#3-known-issues).
   Doing such a switch without SQL: [CR106](../cr/cr-106-connect-and-switch-banks-in-fin.md) (P1 + P2 built on branch `cr106-p2`; merge + ship after 12-10 with migration 094 first; no P2 deploy 12-03 → 12-10).
-- ⚠️ **Do not press Reconcile on *Manual calibration* or the phone, for any account, until [CR107](../cr/cr-107-reconcile-pages-rework.md) P0 ships** — the page compares a typed balance with fin's ALL-dates balance and books from that (CVC VIII would book −4,580 of real Oct–Nov activity as a loss). Book gaps on Manual entry. CR107 P0 built 2026-12-01 on branch `cr107-p0`, not yet deployed.
+- **[CR107](../cr/cr-107-reconcile-pages-rework.md) P0 live v3.105.0** — Manual calibration compares and books on the statement's date, with a preview. It exposed owner data to fix: PKO - Deposits' 09/30 figure (609,744 = CVC VIII's, likely a typo), PKO TFI / US - Nokomis zeros dated before the money left, and three off-date marks (CR107 §9). P1 after CR106 merges.
 - ⚠️ **Owner:** revoke the retired Sheet share and delete its service-account key in Google Cloud
   ([CR059 §26](../cr/cr-059-fintable-api-ingestion.md); the code path is gone since 2026-09-15).
 - **#18** — a fresh DB enforces `fc_lines.line_type`'s CHECK while dev and prod do not, so a test can

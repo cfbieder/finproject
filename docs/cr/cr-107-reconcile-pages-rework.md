@@ -1,7 +1,7 @@
 # CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — DRAFT
 
 **Status:** **PLANNED** 2026-12-01 — **rev 4**. Pass 2 (`cr-signoff-pm`) on rev 3: **GO P0 now · GO P1 after CR106 merges · P2 cut to what P1 leaves uncovered · GO P3a · P3b DEFERRED** past the December close; rev 4 applies its nine conditions (§10). UI review (`ui-design-reviewer`, owner-requested) **REVISE** on rev 1 → rev 2; pass 1 (`cr-technical-reviewer`) **REVISE** on rev 2 → rev 3 applies all twelve findings (§10).
-**P0 BUILT 2026-12-01 on branch `cr107-p0`** (§12) — not yet merged or deployed. Next: merge + deploy P0 (no migration). Owner decisions §8 all taken 2026-12-01.
+**P0 LIVE v3.105.0 (2026-12-01)** (§12). Next: P1 after CR106 merges to main (after 12-10). Owner decisions §8 all taken 2026-12-01.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress) · live defect in [§3](../current/project-roadmap.md#3-known-issues).
 **Track:** v3 · **Migrations:** one, P1 only (the remembered offset category, §4.2). Number **not claimed** — claim it by writing the file and its `migrations.md` row at build time (CR106 holds 094).
 **Repos:** fin only.
