@@ -10,6 +10,11 @@ import { MemoryRouter } from "react-router-dom";
  */
 
 const ROWS = [{
+  account_id: 52, name: "Tax Reserve - US", account_type: "liability", currency: "USD",
+  reconcile_mode: "calibrate", holdings_enabled: false, opening_balance: 0,
+  computed_balance: 0, comparison_date: "2026-09-30", tx_after_count: 0, tx_after_sum: 0,
+  entered_balance: 0, entered_date: "2026-09-30", drift: 0, reconciled: true,
+}, {
   account_id: 51, name: "CVC Fund VIII", account_type: "asset", currency: "EUR",
   reconcile_mode: "mtm", holdings_enabled: false, opening_balance: 0, offset_category_id: 76,
   computed_balance: 609844.37, comparison_date: "2026-09-30",
@@ -118,5 +123,23 @@ describe("ManualReconciliation (CR107 P0)", () => {
       expect: { date: "2026-09-30", amount: -100, category_id: 76 },
     }));
     await screen.findByText(/booked \(100\.00\) EUR to Option Trade dated 2026-09-30 \(remembered/);
+  });
+
+  it("opens on Needs review: a matched row is hidden until 'All' is chosen", async () => {
+    renderPage();
+    await screen.findByText("CVC Fund VIII");
+    expect(screen.queryByText("Tax Reserve - US")).toBeNull();
+    fireEvent.change(screen.getByTitle("Filter rows by reconciliation status"), { target: { value: "all" } });
+    expect(await screen.findByText("Tax Reserve - US")).toBeTruthy();
+    expect(screen.getByText("matches")).toBeTruthy();
+  });
+
+  it("shows the difference as the booked amount, red only when negative", async () => {
+    renderPage();
+    const row = (await screen.findByText("CVC Fund VIII")).closest("tr");
+    // drift +100 (fin above the statement) → Reconcile books −100
+    const cell = within(row).getByText("(100.00)");
+    expect(cell.className).toContain("bfd-danger");
+    expect(within(row).getByText("needs review")).toBeTruthy();
   });
 });

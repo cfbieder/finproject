@@ -514,4 +514,15 @@ dbDescribe('reconcileManual (DB)', () => {
     expect(row.drift).toBeNull();
     expect(row.tx_after_count).toBe(0);
   });
+
+  test('CR107 P3a: the list carries a USD-equivalent gap for ranking (USD row: equal to drift)', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'calibrate' });
+    await tx('2026-05-05', 100);
+    await seedManual(150, MONTH_END);
+    const row = (await manualBalanceReconcile({})).accounts.find((x) => x.account_id === acctId);
+    expect(row.drift).toBeCloseTo(-50, 2);
+    expect(row.drift_usd).toBeCloseTo(-50, 2);
+    expect(row.drift_usd_known).toBe(true);
+  });
 });
+

@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import Rest from "../../js/rest.js";
 import ResetOpeningPreviewModal from "./ResetOpeningPreviewModal.jsx";
 import ReconcilePreviewModal from "../BalanceReconciliation/ReconcilePreviewModal.jsx";
+import { differenceDisplay, DIFFERENCE_TITLE } from "../BalanceReconciliation/reconcileDisplay.jsx";
 import { lastMonthEndISO } from "../MtmDateControl.jsx";
 import { formatMoney } from "../Money/formatMoney.js";
 // Reuse the bank-feed diagnostic styles (bfd-* / num / generate-report-button).
 import "../../pages/BankFeedDiagnostic.css";
+// The title row and "? Help" toggle share the bank-feed page's styles (CR107 P3a).
+import "../BalanceReconciliation/BalanceReconciliation.css";
 
 // CR087 P1 — one money contract, shared with `<Money>`. This surface states each
 // row's currency in its own cell, so the figures themselves stay bare; what the
@@ -50,7 +53,9 @@ export default function ManualReconciliation() {
   const [savingBalanceId, setSavingBalanceId] = useState(null);
   const [edits, setEdits] = useState({}); // { [accountId]: "string being typed" }
   const [typeFilter, setTypeFilter] = useState("all"); // asset | liability
-  const [statusFilter, setStatusFilter] = useState("all");
+  // CR107 P3a — opens on what needs action; matched rows are one click away.
+  const [statusFilter, setStatusFilter] = useState("review");
+  const [showHelp, setShowHelp] = useState(false);
   // Default "as of" for a newly typed balance: the last month-end (owner, CR107 §8 Q4) —
   // statements are month-end, so the common case needs no date edit.
   const defaultBalanceDate = lastMonthEndISO();
@@ -301,13 +306,16 @@ export default function ManualReconciliation() {
 
   // Reconciliation status: pending (no balance entered) / reconciled / mtm / drift.
   const rowStatus = (a) =>
-    a.reconciled == null
-      ? "pending"
-      : a.reconciled
-        ? "reconciled"
-        : a.reconcile_mode === "mtm"
-          ? "mtm"
-          : "drift";
+    a.holdings_enabled
+      ? "register"
+      : a.reconciled == null
+        ? "pending"
+        : a.reconciled
+          ? "reconciled"
+          : a.reconcile_mode === "mtm"
+            ? "mtm"
+            : "drift";
+  const needsReview = (a) => ["drift", "mtm"].includes(rowStatus(a));
 
   const byType =
     typeFilter === "all"
@@ -318,39 +326,62 @@ export default function ManualReconciliation() {
     m[s] = (m[s] || 0) + 1;
     return m;
   }, {});
+  const reviewCount = byType.filter(needsReview).length;
   const visible =
-    statusFilter === "all" ? byType : byType.filter((a) => rowStatus(a) === statusFilter);
-  const visibleUnreconciled = visible.filter((a) => a.reconciled === false).length;
+    statusFilter === "all"
+      ? byType
+      : statusFilter === "review"
+        ? byType.filter(needsReview)
+        : byType.filter((a) => rowStatus(a) === statusFilter);
 
   return (
-    <section className="bfd-section">
-      <h2>Manual reconciliation (CR033)</h2>
+    <section className="bfd-section recon-panel">
+      <div className="recon-title-row">
+        <h2>Reconcile manual accounts</h2>
+        <button
+          type="button"
+          className="recon-help-toggle"
+          aria-expanded={showHelp}
+          onClick={() => setShowHelp((v) => !v)}
+          title="How manual reconciliation works"
+        >
+          {showHelp ? "Hide help ×" : "? Help"}
+        </button>
+      </div>
       <p className="bfd-subtitle">
-        Per non-fed balance-sheet account: a <strong>statement balance you type in</strong>,
-        with its date, against <strong>fin&apos;s balance on that same date</strong>.
-        Anything booked is dated on the statement&apos;s date; transactions after it are
-        listed, not counted. <strong>Drift = fin − statement</strong>; RECONCILED only when
-        they match. <strong>Brokerage</strong> (mtm) accounts post a month-end
-        Unrealized-G/L entry; <strong>cash/bank</strong> accounts re-anchor the
-        opening balance.
+        Type a statement balance and its date; fin compares its own balance on that date.{" "}
+        <strong>Difference</strong> is what Reconcile would book — red when negative.
       </p>
-      <p className="bfd-subtitle" style={{ marginTop: 0 }}>
-        Enter the balance in <strong>fin&apos;s own sign convention</strong> — the same
-        signed figure fin shows (an asset is <code>+</code>, a liability
-        is <code>−</code>). There is no feed, so no balance-sign or flip-tx toggle.
+      {showHelp && (
+        <div className="recon-help">
+          <p className="bfd-subtitle">
+            Per non-fed balance-sheet account: a <strong>statement balance you type in</strong>,
+            with its date, against <strong>fin&apos;s balance on that same date</strong>.
+            Anything booked is dated on the statement&apos;s date; transactions after it are
+            listed, not counted. <strong>Drift = fin − statement</strong>; RECONCILED only when
+            they match. <strong>Brokerage</strong> (mtm) accounts post a month-end
+            Unrealized-G/L entry; <strong>cash/bank</strong> accounts re-anchor the
+            opening balance.
       </p>
-      <p className="bfd-subtitle" style={{ marginTop: 0 }}>
+              <p className="bfd-subtitle" style={{ marginTop: 0 }}>
+            Enter the balance in <strong>fin&apos;s own sign convention</strong> — the same
+            signed figure fin shows (an asset is <code>+</code>, a liability
+            is <code>−</code>). There is no feed, so no balance-sign or flip-tx toggle.
+      </p>
+              <p className="bfd-subtitle" style={{ marginTop: 0 }}>
 The <strong>Opening</strong> column is the plug the computed balance starts from.{" "}
-        <strong>Reset</strong> under it zeroes an account&apos;s{" "}
-        <code>opening_balance</code> so its ledger starts at its first real
-        transaction. It shifts <em>every</em> balance on that account — today&apos;s
-        included — so the account will show a gap of the old amount until you
-        Reconcile it, which books that amount as a dated entry instead of a hidden plug.
+            <strong>Reset</strong> under it zeroes an account&apos;s{" "}
+            <code>opening_balance</code> so its ledger starts at its first real
+            transaction. It shifts <em>every</em> balance on that account — today&apos;s
+            included — so the account will show a gap of the old amount until you
+            Reconcile it, which books that amount as a dated entry instead of a hidden plug.
       </p>
+        </div>
+      )}
       <div className="bfd-feed-card-header">
         <StatusPill
-          label={visibleUnreconciled === 0 ? "all reconciled" : `${visibleUnreconciled} unreconciled`}
-          kind={visibleUnreconciled === 0 ? "ok" : "warn"}
+          label={reviewCount === 0 ? "all match" : `${reviewCount} need review`}
+          kind={reviewCount === 0 ? "ok" : "warn"}
         />
         <label className="bfd-muted">
           Type{" "}
@@ -371,12 +402,12 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
             onChange={(e) => setStatusFilter(e.target.value)}
             title="Filter rows by reconciliation status"
           >
-            <option value="all">All statuses ({byType.length})</option>
+            <option value="review">Needs review ({reviewCount})</option>
+            <option value="all">All ({byType.length})</option>
             {[
-              ["reconciled", "Reconciled"],
-              ["drift", "Drift"],
-              ["mtm", "MTM gap"],
-              ["pending", "Pending entry"],
+              ["reconciled", "Matches"],
+              ["pending", "No statement"],
+              ["register", "Holdings register"],
             ].map(([val, lbl]) => (
               <option key={val} value={val}>
                 {lbl} ({statusCounts[val] || 0})
@@ -395,8 +426,8 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
             <th>Type</th>
             <th className="num">Opening</th>
             <th className="num">Fin on statement date</th>
-            <th className="num">Current balance</th>
-            <th className="num">Drift</th>
+            <th className="num">Statement</th>
+            <th className="num" title={DIFFERENCE_TITLE}>Difference</th>
             <th>Status</th>
             <th></th>
           </tr>
@@ -406,8 +437,8 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
             const isMtm = a.reconcile_mode === "mtm";
             const hasOpening = a.opening_balance != null && Math.abs(a.opening_balance) >= 0.01;
             const status = rowStatus(a);
-            const driftCls =
-              a.reconciled === true ? "bfd-ok" : isMtm ? "bfd-muted" : "bfd-danger";
+            // CR107 P3a — the amount Reconcile would book, coloured by its sign only.
+            const diff = differenceDisplay(a.drift, fmtNum);
             const edit = edits[a.account_id] || {};
             const balVal =
               edit.balance != null ? edit.balance : a.entered_balance != null ? String(a.entered_balance) : "";
@@ -528,16 +559,20 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
                   </div>
                   )}
                 </td>
-                <td className={`num ${driftCls}`}>{a.drift != null ? fmtNum(a.drift, 2) : "—"}</td>
+                <td className={`num ${diff.className}`} title={DIFFERENCE_TITLE}>{diff.text}</td>
                 <td>
-                  {status === "pending" ? (
-                    <StatusPill label="pending" kind="warn" />
+                  {status === "register" ? (
+                    <StatusPill label="holdings register" kind="ok" />
+                  ) : status === "pending" ? (
+                    <StatusPill label="no statement" kind="warn" />
                   ) : status === "reconciled" ? (
-                    <StatusPill label="reconciled" kind="ok" />
+                    <StatusPill label="matches" kind="ok" />
                   ) : status === "mtm" ? (
-                    <StatusPill label="MTM gap" kind="warn" />
+                    <span title="A market-value gap — the month-end mark books it">
+                      <StatusPill label="needs review" kind="warn" />
+                    </span>
                   ) : (
-                    <StatusPill label="drift" kind="danger" />
+                    <StatusPill label="needs review" kind="danger" />
                   )}
                 </td>
                 <td>

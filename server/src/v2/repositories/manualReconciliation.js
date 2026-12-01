@@ -36,6 +36,7 @@
  */
 
 const db = require('../db');
+const { rateAsOf } = require('../services/fx');
 
 async function manualBalanceReconcile({ asOf = null, tolerance = 0.01 } = {}) {
   const sql = `
@@ -135,14 +136,30 @@ async function manualBalanceReconcile({ asOf = null, tolerance = 0.01 } = {}) {
       drift: r.drift != null ? Number(r.drift) : null,
       // reconciled is null when no current balance has been entered yet (pending)
       reconciled: r.drift == null ? null : Math.abs(Number(r.drift)) < tolerance,
-    }))
-    .sort((a, b) => {
-      // pending (no entry) sinks to the bottom; otherwise largest |drift| first.
-      const ap = a.drift == null ? 1 : 0;
-      const bp = b.drift == null ? 1 : 0;
-      if (ap !== bp) return ap - bp;
-      return Math.abs(b.drift || 0) - Math.abs(a.drift || 0);
-    });
+    }));
+
+  // CR107 P3a — rank by the USD-equivalent gap, not the raw number: a PLN row was
+  // outranking USD rows by magnitude alone. Same shared helper and the same rule
+  // as the bank-feed list: a currency it cannot convert yields null (never 1:1),
+  // and such a row keeps its native magnitude for ordering and says so.
+  const asOfText = asOfRow.rows[0].as_of;
+  const rates = new Map();
+  for (const a of accounts) {
+    const ccy = a.currency || 'USD';
+    if (!rates.has(ccy)) rates.set(ccy, await rateAsOf(db, ccy, asOfText));
+  }
+  for (const a of accounts) {
+    const rate = rates.get(a.currency || 'USD');
+    a.drift_usd = a.drift != null && rate != null ? Math.round(a.drift * rate * 100) / 100 : null;
+    a.drift_usd_known = a.drift == null || rate != null;
+  }
+  // pending (no entry) sinks to the bottom; otherwise largest USD gap first.
+  accounts.sort((a, b) => {
+    const ap = a.drift == null ? 1 : 0;
+    const bp = b.drift == null ? 1 : 0;
+    if (ap !== bp) return ap - bp;
+    return Math.abs(b.drift_usd ?? b.drift ?? 0) - Math.abs(a.drift_usd ?? a.drift ?? 0);
+  });
 
   return {
     asOf: asOfRow.rows[0].as_of,

@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Scale, CheckCircle2, AlertTriangle } from "lucide-react";
 import Rest from "../../js/rest.js";
 import { formatLocalDate } from "../../utils/dateHelpers.js";
+import { toBook } from "../../components/BalanceReconciliation/reconcileDisplay.jsx";
 
 const fmtAmount = (n) => {
   const v = Number(n) || 0;
@@ -201,10 +202,10 @@ export default function MobileReconcile() {
         <span className="m-tx__desc">
           {a.name} <span style={{ color: "var(--muted)" }}>· {isMtm ? "MTM" : "calibrate"}</span>
         </span>
-        <span
-          className={"m-tx__amt " + ((Number(a.drift) || 0) < 0 ? "m-tx__amt--neg" : "m-tx__amt--pos")}
-        >
-          {fmtAmount(a.drift)}
+        {/* CR107 P3a — the amount Reconcile would book (statement/bank − fin), red
+            only when negative; it used to show fin − statement, the opposite sign. */}
+        <span className={"m-tx__amt" + ((toBook(a.drift) ?? 0) < 0 ? " m-tx__amt--neg" : "")}>
+          {(toBook(a.drift) ?? 0) > 0 ? "+" : ""}{fmtAmount(toBook(a.drift))}
         </span>
         <span className="m-tx__meta">
           book {fmtAmount(a.computed_balance)} vs {kind === "fed" ? "feed" : "statement"}{" "}

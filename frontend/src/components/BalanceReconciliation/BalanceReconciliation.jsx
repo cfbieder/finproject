@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Rest from "../../js/rest.js";
 import ReconcilePreviewModal from "./ReconcilePreviewModal.jsx";
+import { differenceDisplay, DIFFERENCE_TITLE } from "./reconcileDisplay.jsx";
 import ManualStatementUpload from "../ManualStatementUpload/ManualStatementUpload.jsx";
 import MtmDateControl, { lastMonthEndISO } from "../MtmDateControl.jsx";
 import { HEALTH_LABEL, attentionAdvice } from "../../utils/feedHealth.js";
@@ -101,7 +102,8 @@ export default function BalanceReconciliation() {
   const [reconcileMsg, setReconcileMsg] = useState(null);
   const [savingMode, setSavingMode] = useState(null);
   const [institutionFilter, setInstitutionFilter] = useState("all"); // feed/institution filter
-  const [statusFilter, setStatusFilter] = useState("all"); // reconciliation-status filter
+  // CR107 P3a — opens on what needs action; matched rows are one click away.
+  const [statusFilter, setStatusFilter] = useState("review"); // reconciliation-status filter
   const [bookDate, setBookDate] = useState(lastMonthEndISO()); // MTM booking date
   // CR065 §11 / CR089 P1: which OBSERVATION to mark against is chosen PER ROW,
   // in the preview dialog (`preview.balanceDate`). It used to be a page-level box
@@ -372,10 +374,16 @@ export default function BalanceReconciliation() {
     m[s] = (m[s] || 0) + 1;
     return m;
   }, {});
+  // "Needs review" = what the page asks the owner to act on: a gap that is not a
+  // current month-end mark, or a mapping whose feed account is gone.
+  const needsReview = (a) => a.feed_orphaned === true || ["drift", "mtm"].includes(rowStatus(a));
+  const reviewCount = byInstitution.filter(needsReview).length;
   const visibleAccounts =
     statusFilter === "all"
       ? byInstitution
-      : byInstitution.filter((a) => rowStatus(a) === statusFilter);
+      : statusFilter === "review"
+        ? byInstitution.filter(needsReview)
+        : byInstitution.filter((a) => rowStatus(a) === statusFilter);
   // A row marked at the latest month-end is current, not work: its gap is next month's to book.
   const visibleUnreconciled = visibleAccounts.filter((a) => a.reconciled === false && !a.mtm_current_to).length;
 
@@ -410,7 +418,7 @@ export default function BalanceReconciliation() {
   return (
     <section className="bfd-section recon-panel">
       <div className="recon-title-row">
-        <h2>Bank reconciliation (CR023)</h2>
+        <h2>Reconcile bank-feed accounts</h2>
         <button
           type="button"
           className="recon-help-toggle"
@@ -457,9 +465,13 @@ export default function BalanceReconciliation() {
           </p>
         </div>
       )}
+      <p className="bfd-subtitle">
+        Fin&apos;s balance against the bank&apos;s. <strong>Difference</strong> is what
+        Reconcile would book — red when negative.
+      </p>
       <div className="bfd-feed-card-header">
         <StatusPill
-          label={visibleUnreconciled === 0 ? "all reconciled" : `${visibleUnreconciled} unreconciled`}
+          label={visibleUnreconciled === 0 ? "all match" : `${visibleUnreconciled} need review`}
           kind={visibleUnreconciled === 0 ? "ok" : "warn"}
         />
         {/* CR060 — feed health, stated rather than implied. This CR's own
@@ -530,13 +542,14 @@ export default function BalanceReconciliation() {
             onChange={(e) => setStatusFilter(e.target.value)}
             title="Filter rows by reconciliation status"
           >
-            <option value="all">All statuses ({byInstitution.length})</option>
+            <option value="review">Needs review ({reviewCount})</option>
+            <option value="all">All ({byInstitution.length})</option>
             {[
-              ["reconciled", "Reconciled"],
-              ["drift", "Drift"],
-              ["mtm", "MTM gap"],
-              ["mtm-current", "MTM current"],
-              ["no-feed", "No feed"],
+              ["reconciled", "Matches"],
+              ["drift", "Needs review · bank"],
+              ["mtm", "Needs review · market"],
+              ["mtm-current", "Marked to month-end"],
+              ["no-feed", "No bank balance"],
             ].map(([val, lbl]) => (
               <option key={val} value={val}>
                 {lbl} ({statusCounts[val] || 0})
@@ -607,9 +620,9 @@ export default function BalanceReconciliation() {
           <tr>
             <th>Account</th>
             <th>Type</th>
-            <th className="num">Computed</th>
-            <th className="num">Bank (expected)</th>
-            <th className="num">Drift</th>
+            <th className="num">Fin</th>
+            <th className="num">Bank</th>
+            <th className="num" title={DIFFERENCE_TITLE}>Difference</th>
             <th>Feed date</th>
             <th>Last reconciled</th>
             <th>Status</th>
@@ -623,8 +636,8 @@ export default function BalanceReconciliation() {
             // An accrue account's drift is EXPECTED — it is yield the feed has
             // reported and fin has not booked yet — so it reads muted like mtm,
             // not as the red that means "something is wrong".
-            const driftCls =
-              a.reconciled === true ? "bfd-ok" : isMtm || isAccrue ? "bfd-muted" : "bfd-danger";
+            // CR107 P3a — the amount Reconcile would book, coloured by its sign only.
+            const diff = differenceDisplay(a.drift, fmtNum);
             return (
               <tr key={a.account_id}>
                 <td>
@@ -714,8 +727,8 @@ export default function BalanceReconciliation() {
                       </div>
                     )}
                 </td>
-                <td className={`num ${driftCls}`}>
-                  {a.drift != null ? fmtNum(a.drift, 2) : "—"}
+                <td className={`num ${diff.className}`} title={DIFFERENCE_TITLE}>
+                  {diff.text}
                   {a.transfer_balanced === false && (
                     <div
                       className="bfd-danger"
@@ -831,21 +844,25 @@ export default function BalanceReconciliation() {
                       account. "reconciled" against a stale number is the most
                       misleading thing this table can say. */}
                   {a.feed_orphaned ? (
-                    <StatusPill label="feed gone" kind="danger" />
+                    <StatusPill label="feed problem" kind="danger" />
                   ) : a.reconciled == null ? (
-                    <StatusPill label="no feed" kind="warn" />
+                    <StatusPill label="no bank balance" kind="warn" />
                   ) : a.reconciled ? (
-                    <StatusPill label="reconciled" kind="ok" />
+                    <StatusPill label="matches" kind="ok" />
                   ) : a.mtm_current_to ? (
                     <span title={`Marked at month-end ${a.mtm_current_to}. The gap shown is activity since then; the next month-end's mark books it.`}>
-                      <StatusPill label={`current to ${a.mtm_current_to}`} kind="ok" />
+                      <StatusPill label={`marked to ${a.mtm_current_to}`} kind="ok" />
                     </span>
                   ) : isMtm ? (
-                    <StatusPill label="MTM gap" kind="warn" />
+                    <span title="A market-value gap — the month-end mark books it">
+                      <StatusPill label="needs review" kind="warn" />
+                    </span>
                   ) : isAccrue ? (
-                    <StatusPill label="accrual" kind="warn" />
+                    <span title="An interest gap — books to the account's interest category">
+                      <StatusPill label="needs review" kind="warn" />
+                    </span>
                   ) : (
-                    <StatusPill label="drift" kind="danger" />
+                    <StatusPill label="needs review" kind="danger" />
                   )}
                 </td>
                 <td className="recon-actions">
