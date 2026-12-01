@@ -1,7 +1,7 @@
 # CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — DRAFT
 
 **Status:** **PLANNED** 2026-12-01 — **rev 4**. Pass 2 (`cr-signoff-pm`) on rev 3: **GO P0 now · GO P1 after CR106 merges · P2 cut to what P1 leaves uncovered · GO P3a · P3b DEFERRED** past the December close; rev 4 applies its nine conditions (§10). UI review (`ui-design-reviewer`, owner-requested) **REVISE** on rev 1 → rev 2; pass 1 (`cr-technical-reviewer`) **REVISE** on rev 2 → rev 3 applies all twelve findings (§10).
-**P0 LIVE v3.105.0 (2026-12-01)** (§12). **P1 LIVE v3.106.0 (2026-12-01)** (§13) — shipped **before** CR106 by owner decision (§13). Owner decisions §8 all taken 2026-12-01.
+**P0 LIVE v3.105.0 (2026-12-01)** (§12). **P1 LIVE v3.106.0 (2026-12-01)** (§13) — shipped **before** CR106 by owner decision (§13). **P3a LIVE v3.107.0 (2026-12-01)** (§14) — presentation only. P3b deferred. Owner decisions §8 all taken 2026-12-01.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress) · live defect in [§3](../current/project-roadmap.md#3-known-issues).
 **Track:** v3 · **Migrations:** one, P1 only (the remembered offset category, §4.2). Number **not claimed** — claim it by writing the file and its `migrations.md` row at build time (CR106 holds 094).
 **Repos:** fin only.
@@ -483,6 +483,26 @@ Sequence confirmed: P0 can ship alone; accrue `expect` lands in P2's server part
   order guard), so 094 landing after 095 is fine. P1's only change near `promote()` is the dedupe
   exclusion, a no-op on prod until an adjustment exists — so nothing the 2027 budget publish reads
   changes. Shipped before the blackout so the owner can use it for the November close.
+
+## 14. P3a build record (2026-12-01) — presentation only
+
+Owner (2026-12-01): keep the automatic (bank-feed) page's function; change its look. The manual
+page's function was the confusing part, and P0 changed it.
+- **Difference = the amount Reconcile would book** (statement/bank − fin; the lists still carry
+  `drift = fin − statement`). Tradier read red (234.00) on a row that books +234. Explicit "+";
+  **red only when negative**, ink otherwise — it followed the mode before. Shared helper
+  `BalanceReconciliation/reconcileDisplay.jsx`; the phone uses it too.
+- **Statuses**: matches · needs review (market/interest in the tooltip) · no statement · no bank
+  balance · feed problem · marked to <date> · holdings register. Both pages **open on Needs review**;
+  "All" shows the rest.
+- **Copy**: headings *Reconcile bank-feed accounts* / *Reconcile manual accounts*, no CR numbers; one
+  sentence each; the manual page's three formula paragraphs moved behind *? Help*.
+- **Manual list ranks by `drift_usd`** (shared `fx.rateAsOf`, null not 1:1), as the bank-feed list does.
+- **Not changed**: the bank-feed comparison (§13: a one-date rule would invent PKO −36,764), the
+  page-level MTM date box on the bank-feed page, the mode / flip-tx controls and Opening/Reset —
+  those move only with P3b.
+- **Verified**: full frontend 864, server suites (only the three dev-DB suites that fail on `main`);
+  rendered both pages in light and dark against dev; a wrapping pill label found there was shortened.
 
 ## 11. Done when
 
