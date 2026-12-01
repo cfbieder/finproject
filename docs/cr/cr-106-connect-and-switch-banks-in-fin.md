@@ -1,6 +1,6 @@
 # CR106 — Connect a bank, and switch its provider, without leaving fin — IN-PROGRESS
 
-**Status:** IN-PROGRESS 2026-11-29 — **rev 3**, owner decisions recorded (§8). **P1 and P2 built** on branches `cr106-p1` → `cr106-p2` (§4.2, §4.3), held until after the 2026-12-10 publish (P2 adds a lock to `promote()`, so no P2 deploy 12-03 → 12-10). P3 deferred. Pass 1 (`cr-technical-reviewer`) **REVISE** on rev 1 → rev 2.
+**Status:** IN-PROGRESS 2026-11-29 — **rev 3**, owner decisions recorded (§8). **P1 and P2 built** on branches `cr106-p1` → `cr106-p2` (§4.2, §4.3), held until after the 2027 budget is published (P2 adds a lock to `promote()`, so no P2 deploy while the publish is in progress). P3 deferred. Pass 1 (`cr-technical-reviewer`) **REVISE** on rev 1 → rev 2.
 Pass 2 (`cr-signoff-pm`) **GO on four conditions for P1 + P2, P3 deferred** → rev 3 applies them (§9).
 The owner answered all five §8 questions on 2026-11-29, each with the recommended option.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress).
@@ -74,11 +74,10 @@ Its entry gate is the Return-host check (§5.1).
 - **P1:** if Q2 = (b), migration **094** is applied to prod **before** the P1 code, because the PUT
   refusal and the index ship together. Re-check that 094 is still free at build time.
 - **P2:** no migration.
-- **Deploy blackout 2026-12-03 → 2026-12-10.** The 2027 budget publish (due 12-10) reads Latest-Estimate
+- **No P2 deploy during the 2027 budget publish.** The publish reads Latest-Estimate
   actuals from the ledger that `promote()` writes, and P2 changes `promote()` (the lock, §4.3).
-  **No P2 deploy inside that window.** P1 (route, repository, modal) ships after 12-10, never inside
-  the window.
-- **Target (owner, 2026-11-29):** P1 is built now and **ships after the 12-10 publish**: nothing is
+  **No P2 deploy while the publish is in progress.** P1 (route, repository, modal) ships after the publish.
+- **Target (owner, 2026-11-29):** P1 is built now and **ships after the 2027 budget is published**: nothing is
   waiting to be mapped, so an early deploy buys nothing. P2 follows, before the December month-end
   close and the January annual close (CR064).
 
@@ -377,7 +376,7 @@ first, and connect-from-fin is a follow-up.
 | 1 | The pre-switch reconcile note was wrong (`reconcileToFeed` reads by the current id): correct it and decide | §4.3 ⚠️ *Month-ends before the switch*, Q5 |
 | 2 | Declare the `promote()` lock as a change, and test it | §4.3 *A change to `promote()`*, §7 |
 | 3 | A per-phase ship and deploy plan, with 094 ahead of the P1 code | §3 *Ship plan* |
-| 4 | No P2 deploy between 12-03 and the 12-10 publish | §3 *Deploy blackout* |
+| 4 | No P2 deploy while the 2027 budget publish is in progress | §3 *Deploy blackout* |
 | — | Recommended: P3 out of the done-when; one predicate for the one-mapping rule; Q3 vs the re-point; the Q4 age-out; the PKO USD/EUR gap as a live case | §4.4, §4.2, §4.3, Q4 |
 
 Pass 2 also named `Erste Bank Polska (2408)` as a likely P2 case for Santandar (mapping 526).

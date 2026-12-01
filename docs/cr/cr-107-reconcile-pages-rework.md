@@ -109,9 +109,8 @@ override any refusal with an explicit acknowledgement.
 account; book gaps on Manual entry.** The defect hits every manual row with activity after its typed
 date; the three in §1.1 are a measured sample, not a complete list.
 
-- **P0 now** — no migration, shares no files with CR106. Ship before 2026-12-03 if CI is green; if it
-  slips it may still deploy in CR106's 12-03 → 12-10 window (that blackout is about `promote()`, which
-  P0 does not touch) — but not during the owner's publish session. Owner §8 Q4 is decided first.
+- **P0 now** — no migration, shares no files with CR106 and does not touch `promote()`, so CR106's
+  no-deploy rule does not apply to it — but not during the owner's budget publish session. Owner §8 Q4 is decided first.
 - **P1 after CR106 is merged to main** — both touch `refreshBankFeedV2.js` (P1 edits the
   statement-upload dedupe). Its migration takes the next number after 094 and is applied to prod
   before the P1 deploy.
@@ -119,7 +118,7 @@ date; the three in §1.1 are a measured sample, not a complete list.
 - **P3b DEFERRED** — re-decided after the owner has used P0, P1 and P3a for one month-end (the
   December close).
 
-The 2026-12-03 → 12-10 window is the 2027 budget publish; none of this touches the builder.
+None of this touches the budget builder.
 
 ## 4. Scope
 
@@ -482,7 +481,7 @@ Sequence confirmed: P0 can ship alone; accrue `expect` lands in P2's server part
   trial merge of `cr106-p2` with `cr107-p1` auto-merges every code file (only `migrations.md` rows
   conflict), 094 and 095 touch different tables, and `migrate.js` applies whatever is missing (no
   order guard), so 094 landing after 095 is fine. P1's only change near `promote()` is the dedupe
-  exclusion, a no-op on prod until an adjustment exists — so nothing the 12-03 → 12-10 publish reads
+  exclusion, a no-op on prod until an adjustment exists — so nothing the 2027 budget publish reads
   changes. Shipped before the blackout so the owner can use it for the November close.
 
 ## 11. Done when
