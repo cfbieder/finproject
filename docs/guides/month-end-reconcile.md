@@ -136,6 +136,9 @@ bank-feed's final one; a row it revises is logged (`balance revised:` in the ser
 
 ## 4. Book the MTM
 
+On **Balance Calibration** (bank-feed accounts). Manual accounts work differently — one date per
+statement, no date box — see §4b.
+
 Above the table:
 
 - **Book MTM entry as of** → the month-end, e.g. `07/31/2026`
@@ -197,6 +200,28 @@ Its mark comes from a valuation:
 A stale register is a believable wrong total: if nothing was re-priced, still save the month-end
 valuation so the FX move is booked.
 
+### 4b. Manual accounts — one date per statement (CR107 P0)
+
+On **Manual Calibration** there is **no** page-level date box. Each row compares the statement
+balance you type with **fin's balance on that statement's date** ("Fin on statement date"), and
+Reconcile books on that date — never on a later month-end.
+
+- Type the statement balance and its **as of** date (defaults to the last month-end). The row
+  shows fin on that date and, if any, "+N tx since" — transactions after the statement are
+  listed, not counted.
+- **Reconcile** opens a preview (statement, fin on that date, the entry and its date). **Apply**
+  books exactly that figure; if anything moved in between, it refuses (409) and shows the new one.
+- A gap that is income or expense (e.g. Tradier option income), not a market move: book it on
+  **Manual entry** with the right category, dated the statement date, until CR107 P1 adds that
+  to the dialog.
+- A statement dated **before** the account's ledger start is refused for re-anchoring — type a
+  later one.
+- The phone does the same: the first tap previews and names the figure, the second books it.
+
+Why: until 2026-12-01 this page measured fin across **all** dates and booked at a page-chosen
+month-end, so a 09/30 statement was marked against two months of later activity (CVC Fund VIII
+would have booked −4,580.01 of real transactions as an unrealized loss).
+
 ## 5. Cash accounts — re-anchor, don't mark
 
 A `bank (calibrate)` row showing drift is a **cash mismatch**, never a market move.
@@ -252,6 +277,7 @@ four days; drift shows what has landed since. Finalising a month later re-reads 
 | reconcile refuses, *"stale feed"* | connection stalled / no month-end row | wait — do not `force` |
 | MTM looks far too large | possibly marking against the wrong observation | check the balance against a statement first |
 | `bank (calibrate)` row drifting | cash mismatch | diff the bank export, then re-anchor |
+| manual row: "+N tx since" under fin's balance | activity after the statement date | nothing — it is not part of the comparison; type a newer statement to move the date |
 | `current to <date>` on a brokerage row | marked at the latest month-end; the Drift shown is activity since | nothing until the next month-end — but only if that mark was right |
 
 ## Verified run — 2026-07-31 month-end

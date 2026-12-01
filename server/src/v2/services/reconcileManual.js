@@ -113,14 +113,25 @@ async function setManualBalanceTx(client, accountId, { balance, balanceDate = nu
  * @param {number} accountId balance-sheet account with NO active bank-feed mapping
  * @param {object} [opts]
  * @param {string|null} [opts.asOf] YYYY-MM-DD; defaults to today.
- * @param {string|null} [opts.bookDate] YYYY-MM-DD; explicit MTM booking date used
- *   VERBATIM (entry date + entered-balance as-of), e.g. a quarter/year-end. When
- *   absent, snap asOf to its month-end (legacy default). Ignored for calibrate.
+ * ⚠️ CR107 P0 — ONE DATE PER STATEMENT (owner decision, 2026-12-01). Both modes
+ * compare and book on the date of the typed balance itself (the latest ≤ asOf):
+ * the statement says X on D, fin is measured on D, any adjustment is dated D.
+ * This used to take the typed figure (e.g. 09/30) but measure fin — and date the
+ * mtm row — at a page-chosen month-end (11/30), so every transaction between the
+ * two dates was booked as Unrealized G/L (CVC Fund VIII: −4,580.01 of real
+ * activity), and calibrate absorbed later activity into the opening plug.
+ *
+ * @param {string|null} [opts.bookDate] YYYY-MM-DD; accepted only when it EQUALS the
+ *   typed balance's date — any other date is refused (there is no statement for
+ *   it). Kept so an older client that still sends one fails loudly, not silently.
  * @param {boolean} [opts.dryRun] compute only, write nothing.
  * @param {boolean} [opts.force] override the implausible-MTM guard.
- * @returns {Promise<object>} action summary
+ * @param {object|null} [opts.expect] the previewed figures; an apply whose figures
+ *   differ throws PREVIEW_STALE (route → 409). mtm: {entered_date, entered_balance,
+ *   mtm_amount}; calibrate: {entered_date, sum_tx, new_opening}.
+ * @returns {Promise<object>} action summary; `refused` is always present.
  */
-async function reconcileManual(accountId, { asOf = null, dryRun = false, force = false, bookDate = null } = {}) {
+async function reconcileManual(accountId, { asOf = null, dryRun = false, force = false, bookDate = null, expect = null } = {}) {
   await assertNotRegisterManaged(db, accountId);
   const m = (await db.query(
     `SELECT a.name, a.account_type, a.currency, a.opening_balance,
@@ -141,30 +152,58 @@ async function reconcileManual(accountId, { asOf = null, dryRun = false, force =
     `SELECT COALESCE($1::date, CURRENT_DATE)::text AS d`, [asOf]
   )).rows[0].d;
 
-  if (m.manual_reconcile_mode === 'mtm') {
-    // Explicit bookDate is used verbatim (quarter/year-end alignment); else snap
-    // asOf to its month-end (legacy default). Drives entry date + balance as-of.
-    const monthEnd = bookDate ? await normalizeDate(db, bookDate) : await resolveMonthEnd(db, asOfDate);
-    return db.transaction((client) => mtm(client, accountId, m, monthEnd, dryRun, force));
+  // D = the typed balance's own date. The refusal lives HERE, not in mtm(): the
+  // holdings register calls mtm() directly (manualHoldings.js) with the date it
+  // has just written, which already satisfies the rule.
+  const entry = await latestEntered(db, accountId, asOfDate);
+  if (!entry) throw AppError.badRequest(`no manual balance for account ${accountId} on/before ${asOfDate}`);
+  // A statement dated before the account's ledger window cannot be reconciled in
+  // either mode: calibrate's window would be empty (the new opening would equal the
+  // typed figure at a date the app never shows), and an mtm row below the floor is
+  // invisible to every balance read yet counted by period reports — while the list
+  // keeps showing the same drift and inviting another click.
+  const { opening_balance_date: floor } = (await db.query(
+    `SELECT opening_balance_date::text FROM accounts WHERE id = $1`, [accountId]
+  )).rows[0];
+  if (floor && entry.balance_date < floor) {
+    throw AppError.badRequest(
+      `the typed balance for "${m.name}" is dated ${entry.balance_date}, before the account's ledger ` +
+      `starts (${floor}) — type a balance dated on or after ${floor}`
+    );
   }
-  return db.transaction((client) => calibrate(client, accountId, m, asOfDate, dryRun));
+  if (bookDate) {
+    const requested = await normalizeDate(db, bookDate);
+    if (requested !== entry.balance_date) {
+      throw AppError.badRequest(
+        `"${m.name}" has a typed balance dated ${entry.balance_date}, not ${requested}. ` +
+        `A reconcile is dated on its statement's date — type the ${requested} balance first.`
+      );
+    }
+  }
+
+  if (m.manual_reconcile_mode === 'mtm') {
+    return db.transaction((client) => mtm(client, accountId, m, entry.balance_date, dryRun, force, expect));
+  }
+  return db.transaction((client) => calibrate(client, accountId, m, entry.balance_date, dryRun, expect));
+}
+
+/** Throw PREVIEW_STALE when an apply's figures differ from the ones previewed. */
+function assertMatchesPreview(expect, actual, summary) {
+  const drifted = Object.keys(actual).some((k) => String(expect[k]) !== String(actual[k]));
+  if (!drifted) return;
+  // Plain sentence for the dialog; the figures themselves travel in err.summary.
+  const err = new Error(
+    'The figures changed after you previewed them, so nothing was written. ' +
+    'The figures shown now are the current ones — check them and apply again.'
+  );
+  err.code = 'PREVIEW_STALE';
+  err.summary = { ...summary, expected_by_client: { ...expect } };
+  throw err;
 }
 
 /** Validate + normalize a YYYY-MM-DD string to a real date (throws on garbage). */
 async function normalizeDate(conn, s) {
   return (await conn.query(`SELECT $1::date::text AS d`, [s])).rows[0].d;
-}
-
-/** Month-end of asOf (asOf itself if it already IS a month-end, else previous month-end). */
-async function resolveMonthEnd(conn, asOfDate) {
-  return (await conn.query(
-    `SELECT CASE
-       WHEN $1::date = (date_trunc('month',$1::date) + interval '1 month - 1 day')::date
-         THEN $1::date
-       ELSE (date_trunc('month',$1::date) - interval '1 day')::date
-     END::text AS d`,
-    [asOfDate]
-  )).rows[0].d;
 }
 
 /** Latest user-entered balance on/before a cutoff date. */
@@ -177,7 +216,7 @@ async function latestEntered(client, accountId, cutoff) {
   )).rows[0];
 }
 
-async function mtm(client, accountId, m, monthEnd, dryRun, force = false) {
+async function mtm(client, accountId, m, monthEnd, dryRun, force = false, expect = null) {
   const entry = await latestEntered(client, accountId, monthEnd);
   if (!entry) throw new Error(`no manual balance for account ${accountId} on/before ${monthEnd}`);
 
@@ -194,6 +233,15 @@ async function mtm(client, accountId, m, monthEnd, dryRun, force = false) {
   const computed = Number(comp.computed);
   const amount = Math.round((expected - computed) * 100) / 100;
 
+  // The mark already booked on this date, which an apply replaces. `computed`
+  // excludes it (so a re-run is idempotent) — without this figure a preview on an
+  // already-reconciled row reads as a NEW entry of the same size.
+  const prior = (await client.query(
+    `SELECT SUM(amount) AS s FROM transactions
+      WHERE account_id = $1 AND source = $2 AND transaction_date = $3::date`,
+    [accountId, MTM_SOURCE, monthEnd]
+  )).rows[0].s;
+
   const implausiblePct = expected !== 0 ? Math.abs(amount) / Math.abs(expected) : 0;
   const implausible = implausiblePct > MTM_IMPLAUSIBLE_PCT;
 
@@ -201,8 +249,9 @@ async function mtm(client, accountId, m, monthEnd, dryRun, force = false) {
     account_id: accountId, name: m.name, mode: 'mtm', month_end: monthEnd,
     entered_date: entry.balance_date, entered_balance: expected, computed_excl_mtm: computed,
     mtm_amount: amount, category_id: UNREALIZED_GL_CATEGORY_ID,
+    replaces_amount: prior == null ? null : Number(prior),
     implausible, implausible_pct: Math.round(implausiblePct * 1000) / 1000,
-    applied: false,
+    refused: false, applied: false,
   };
 
   // USD base_amount for the (account-currency) MTM amount — only when posting.
@@ -218,8 +267,18 @@ async function mtm(client, accountId, m, monthEnd, dryRun, force = false) {
 
   if (implausible && !force) {
     summary.note = `MTM ${amount} is ${(implausiblePct * 100).toFixed(1)}% of the entered balance — ` +
-      `implausible (basis likely unanchored). Anchor the account's basis first, or pass force to override.`;
+      `implausible (basis likely unanchored). Check the statement figure and the account's transactions, ` +
+      `or book it anyway below if you have checked it.`;
+    // The shared preview dialog gates Apply on `refused`; an implausible run that
+    // left it false offered Apply on a write this function then declines.
+    summary.refused = true;
     if (!dryRun) return summary;
+  }
+
+  if (!dryRun && expect) {
+    assertMatchesPreview(expect, {
+      entered_date: entry.balance_date, entered_balance: expected, mtm_amount: amount,
+    }, summary);
   }
 
   if (!dryRun) {
@@ -355,25 +414,31 @@ async function resetOpeningBalance(accountId, { dryRun = false, force = false, e
   return summary;
 }
 
-async function calibrate(client, accountId, m, asOfDate, dryRun) {
-  const entry = await latestEntered(client, accountId, asOfDate);
-  if (!entry) throw new Error(`no manual balance for account ${accountId} on/before ${asOfDate}`);
+async function calibrate(client, accountId, m, enteredDate, dryRun, expect = null) {
+  const entry = await latestEntered(client, accountId, enteredDate);
+  if (!entry) throw new Error(`no manual balance for account ${accountId} on/before ${enteredDate}`);
 
   const expected = Number(entry.balance); // fin convention — no sign normalization
-  const sumTx = await sumWithinBalanceWindow(client, accountId);
+  // Σ tx in the window UP TO THE TYPED DATE (CR107 P0): activity after it stays on
+  // top of the re-anchored balance instead of being absorbed into the plug.
+  const sumTx = await sumWithinBalanceWindow(client, accountId, entry.balance_date);
   const newOpening = Math.round((expected - sumTx) * 100) / 100;
 
   const summary = {
-    account_id: accountId, name: m.name, mode: 'calibrate', as_of: asOfDate,
+    account_id: accountId, name: m.name, mode: 'calibrate', as_of: entry.balance_date,
     entered_date: entry.balance_date, entered_balance: expected, expected, sum_tx: sumTx,
-    old_opening: Number(m.opening_balance), new_opening: newOpening, applied: false,
+    old_opening: Number(m.opening_balance), new_opening: newOpening, refused: false, applied: false,
   };
+
+  if (!dryRun && expect) {
+    assertMatchesPreview(expect, {
+      entered_date: entry.balance_date, sum_tx: sumTx, new_opening: newOpening,
+    }, summary);
+  }
 
   if (!dryRun) {
     // Do NOT touch opening_balance_date — see the matching comment in
-    // reconcileToFeed.calibrate. `sumTx` is unfiltered while every read filters
-    // on the sentinel, so moving it to '2000-01-01' pins a balance the app then
-    // does not show, for any account holding pre-2000 rows.
+    // reconcileToFeed.calibrate.
     await client.query(
       `UPDATE accounts SET opening_balance = $2 WHERE id = $1`,
       [accountId, newOpening]

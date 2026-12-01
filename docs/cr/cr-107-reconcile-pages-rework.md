@@ -1,7 +1,7 @@
 # CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — DRAFT
 
 **Status:** **PLANNED** 2026-12-01 — **rev 4**. Pass 2 (`cr-signoff-pm`) on rev 3: **GO P0 now · GO P1 after CR106 merges · P2 cut to what P1 leaves uncovered · GO P3a · P3b DEFERRED** past the December close; rev 4 applies its nine conditions (§10). UI review (`ui-design-reviewer`, owner-requested) **REVISE** on rev 1 → rev 2; pass 1 (`cr-technical-reviewer`) **REVISE** on rev 2 → rev 3 applies all twelve findings (§10).
-Owner §8 all decided 2026-12-01. Next: build P0. Owner decisions §8 all taken 2026-12-01.
+**P0 BUILT 2026-12-01 on branch `cr107-p0`** (§12) — not yet merged or deployed. Next: merge + deploy P0 (no migration). Owner decisions §8 all taken 2026-12-01.
 Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress) · live defect in [§3](../current/project-roadmap.md#3-known-issues).
 **Track:** v3 · **Migrations:** one, P1 only (the remembered offset category, §4.2). Number **not claimed** — claim it by writing the file and its `migrations.md` row at build time (CR106 holds 094).
 **Repos:** fin only.
@@ -399,6 +399,31 @@ Sequence confirmed: P0 can ship alone; accrue `expect` lands in P2's server part
 | 7 | P1 after CR106 merges; migration to prod first | §3 |
 | 8 | P3b marked DEFERRED + roadmap §2 bullet | §4.4, roadmap §2 |
 | 9 | Index summary row said rev 2 | README |
+
+## 12. P0 build record (2026-12-01, branch `cr107-p0`)
+
+- **Server**: list compares on the typed date (`comparison_date`, `tx_after_count/sum`, window floor
+  joined per account; no typed balance → asOf/today); `reconcileManual()` dates both modes on the
+  typed balance, refuses another `bookDate` and a statement before `opening_balance_date` (both modes —
+  code review); calibrate sums to the typed date; `expect` + 409 `PREVIEW_STALE` on the manual route;
+  manual mtm now sets `refused`; mtm summary gains `replaces_amount`.
+- **Found while rendering**: a reconciled row's preview proposed its own existing mark as a new
+  entry (engine measures fin *excluding* the mark at D, for idempotence). The dialog now shows the
+  mark already booked, the replacement and the **net change** (0.00).
+- **Frontend**: manual page previews via `ReconcilePreviewModal` (`source="statement"`), date box
+  removed, new balances default to last month-end, "Fin on statement date" + "+N tx since"; phone
+  previews then books with `expect` (refused / 409 handled, net change shown).
+- **Runbook**: `month-end-reconcile.md` §4 scoped to fed accounts, new §4b for manual.
+- **Verified**: 58 server tests (engine, register, new route 409 contract), 22 frontend in the touched
+  areas + the full frontend suite; rendered in light and dark against dev via a branch server; prod
+  read-only: CVC VIII / IX 0.00 at 09/30. Five server failures (bankFeedImport, netWorthBridge,
+  bankFeedMappingCutoff) are identical on unchanged `main` — dev DB carries CR106's migration 094; the
+  netWorthBridge one is the known 1-cent issue.
+- **Code review** (`code-quality-reviewer`): nothing must-fix; six should/nits applied (floor in both
+  modes, 409 contract tests, phone refused guard + net change, plain stale message, asOf fallback).
+- **Data the new view exposes** (owner): PKO - Deposits −209,744 at 09/30 (typed 609,744 matches CVC
+  VIII's figure — likely a typo); PKO TFI (0 on 10/30) and US - Nokomis (0 on 07/28) are zeros dated
+  before the money left.
 
 ## 11. Done when
 

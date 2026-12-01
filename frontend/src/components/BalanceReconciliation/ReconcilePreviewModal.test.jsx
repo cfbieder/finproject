@@ -192,3 +192,30 @@ describe("ReconcilePreviewModal — book a refused MTM anyway", () => {
     expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
   });
 });
+
+describe("ReconcilePreviewModal — statement source (CR107 P0)", () => {
+  const acct = { account_id: 51, name: "CVC Fund VIII", currency: "EUR", reconcile_mode: "mtm" };
+  const base = {
+    mode: "mtm", month_end: "2026-06-30", entered_date: "2026-06-30", entered_balance: 590814,
+    computed_excl_mtm: 594365.81, mtm_amount: -3551.81, refused: false, applied: false,
+  };
+  const show = (preview) => render(
+    <ReconcilePreviewModal open source="statement" preview={preview} account={acct} busy={false}
+      error={null} stale={false} onCancel={() => {}} onApply={() => {}} fmtNum={fmtNum} />
+  );
+
+  it("labels a statement preview by its date, not a feed observation", () => {
+    show({ ...base, replaces_amount: null });
+    expect(screen.getByText("Reconcile to statement")).toBeTruthy();
+    expect(screen.getByText("Statement dated")).toBeTruthy();
+    expect(screen.queryByText("Feed observation")).toBeNull();
+  });
+
+  it("a mark already on the date is shown as replaced, with a zero net change", () => {
+    show({ ...base, replaces_amount: -3551.81 });
+    expect(screen.getByText("Mark already booked that day")).toBeTruthy();
+    expect(screen.getByText("MTM entry (replaces it)")).toBeTruthy();
+    const net = screen.getByText("Net change").parentElement;
+    expect(net.textContent).toContain("0.00");
+  });
+});

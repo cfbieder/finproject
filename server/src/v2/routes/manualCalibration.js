@@ -104,22 +104,31 @@ router.patch('/reconcile-mode/:accountId', async (req, res, next) => {
 });
 
 /**
- * POST /api/v2/manual-calibration/reconcile/:accountId  body: { asOf?, dryRun?, force? }
- * The source-aware reconcile action: brokerage posts an Unrealized-G/L (MTM)
- * entry, cash re-anchors opening_balance — both against the entered balance.
+ * POST /api/v2/manual-calibration/reconcile/:accountId
+ *   body: { asOf?, dryRun?, force?, bookDate?, expect? }
+ * The source-aware reconcile action, on the typed balance's own date (CR107 P0):
+ * brokerage posts an Unrealized-G/L (MTM) entry, cash re-anchors opening_balance.
+ * An apply carrying `expect` (the previewed figures) that no longer matches gets
+ * 409 PREVIEW_STALE with the current figures — nothing is written.
  */
 router.post('/reconcile/:accountId', async (req, res, next) => {
   try {
     const accountId = Number(req.params.accountId);
     if (!Number.isInteger(accountId)) return res.status(400).json({ error: 'invalid accountId' });
-    const { asOf = null, dryRun = false, force = false, bookDate = null } = req.body || {};
+    const { asOf = null, dryRun = false, force = false, bookDate = null, expect = null } = req.body || {};
     validate.assertDateString(asOf, 'asOf', { optional: true });
     validate.assertDateString(bookDate, 'bookDate', { optional: true });
+    const isDryRun = dryRun === true;
     const result = await reconcileManual(accountId, {
-      asOf, dryRun: dryRun === true, force: force === true, bookDate,
+      asOf, dryRun: isDryRun, force: force === true, bookDate,
+      // Only an apply carries an expectation; a preview has nothing to compare to.
+      expect: isDryRun || !expect || typeof expect !== 'object' ? null : expect,
     });
     res.json(result);
   } catch (err) {
+    if (err.code === 'PREVIEW_STALE') {
+      return res.status(409).json({ error: err.message, code: 'PREVIEW_STALE', current: err.summary });
+    }
     console.error('[v2/manual-calibration] reconcile failed:', err.message);
     res.status(400).json({ error: err.message });
   }

@@ -11,7 +11,13 @@
  *  - GET  /api/v2/bank-feed/balance-recon
  *  - GET  /api/v2/manual-calibration/recon
  *  - POST /api/v2/bank-feed/reconcile/:id        { bookDate? }  (mtm only)
- *  - POST /api/v2/manual-calibration/reconcile/:id { bookDate? } (mtm only)
+ *  - POST /api/v2/manual-calibration/reconcile/:id { dryRun } then { expect }
+ *
+ * CR107 P0 — manual rows: the first tap is a server DRY RUN and the button then
+ * names the exact figure and date; the second tap books it with `expect`, so a
+ * figure that moved is a 409, not a silent write. Manual rows are compared and
+ * booked on the typed statement's own date — this page used to send
+ * `bookDate: lastMonthEnd()`, booking a 09/30 figure against 11/30 activity.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Scale, CheckCircle2, AlertTriangle } from "lucide-react";
@@ -45,6 +51,7 @@ export default function MobileReconcile() {
   const [isLoading, setIsLoading] = useState(true);
   const [status, setStatus] = useState(null); // { type, message }
   const [armedKey, setArmedKey] = useState(null); // two-tap confirm
+  const [armedPreview, setArmedPreview] = useState(null); // manual: the dry run being confirmed
   const [busyKey, setBusyKey] = useState(null);
 
   const load = useCallback(async () => {
@@ -65,24 +72,81 @@ export default function MobileReconcile() {
     load();
   }, [load]);
 
+  // Manual rows: tap 1 previews (dry run), tap 2 books exactly what was shown.
+  const doManual = async (acct) => {
+    const key = `manual:${acct.account_id}`;
+    const url = `/api/v2/manual-calibration/reconcile/${acct.account_id}`;
+    const post = (body) => Rest.fetchJson(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    setBusyKey(key);
+    setStatus(null);
+    try {
+      if (armedKey !== key || !armedPreview) {
+        const dry = await post({ dryRun: true });
+        if (dry?.refused) {
+          setArmedKey(null);
+          setArmedPreview(null);
+          setStatus({ type: "error", message: `${acct.name}: not booked — ${dry.note || "refused"} Review on desktop.` });
+          return;
+        }
+        setArmedKey(key);
+        setArmedPreview(dry);
+        return;
+      }
+      const d = armedPreview;
+      const expect = d.mode === "mtm"
+        ? { entered_date: d.entered_date, entered_balance: d.entered_balance, mtm_amount: d.mtm_amount }
+        : { entered_date: d.entered_date, sum_tx: d.sum_tx, new_opening: d.new_opening };
+      setArmedKey(null);
+      setArmedPreview(null);
+      const res = await post({ dryRun: false, expect });
+      setStatus({
+        type: res?.applied === false ? "error" : "success",
+        message: res?.applied === false
+          ? `${acct.name}: not booked — ${res.note || "refused"}`
+          : d.mode === "mtm"
+            ? `${acct.name}: booked MTM ${fmtAmount(res?.mtm_amount)} dated ${res?.month_end}`
+            : `${acct.name}: re-anchored — balance on ${res?.entered_date} matches.`,
+      });
+      await load();
+    } catch (err) {
+      if (err?.status === 409 && err.current?.refused) {
+        // Moved AND now refused: nothing to arm — say why, as the dry run does.
+        setArmedKey(null);
+        setArmedPreview(null);
+        setStatus({ type: "error", message: `${acct.name}: not booked — ${err.current.note || "refused"} Review on desktop.` });
+      } else if (err?.status === 409 && err.current) {
+        // The figures moved: arm the server's CURRENT ones for a fresh confirm.
+        setArmedKey(key);
+        setArmedPreview(err.current);
+        setStatus({ type: "error", message: `${acct.name}: the figures changed — check the button and tap again.` });
+      } else {
+        setStatus({ type: "error", message: `${acct.name}: ${err?.message ?? "reconcile failed"}` });
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const doReconcile = async (kind, acct) => {
-    const key = `${kind}:${acct.account_id}`;
     if (busyKey) return;
+    if (kind === "manual") return doManual(acct);
+    const key = `${kind}:${acct.account_id}`;
     if (armedKey !== key) {
       setArmedKey(key);
+      setArmedPreview(null);
       return;
     }
     setArmedKey(null);
     setBusyKey(key);
     setStatus(null);
     try {
-      const base =
-        kind === "fed"
-          ? "/api/v2/bank-feed/reconcile"
-          : "/api/v2/manual-calibration/reconcile";
       const isMtm = acct.reconcile_mode === "mtm";
       const body = isMtm ? { bookDate: lastMonthEnd() } : {};
-      const res = await Rest.fetchJson(`${base}/${acct.account_id}`, {
+      const res = await Rest.fetchJson(`/api/v2/bank-feed/reconcile/${acct.account_id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -111,6 +175,19 @@ export default function MobileReconcile() {
     }
   };
 
+  // What tap 2 will do, from the dry run — named exactly, never a generic "confirm".
+  const confirmLabel = (kind, a) => {
+    if (kind !== "manual" || !armedPreview) return "Tap again to confirm";
+    const d = armedPreview;
+    if (d.mode === "mtm" && d.replaces_amount != null) {
+      const net = Math.round((d.mtm_amount - d.replaces_amount) * 100) / 100;
+      return `Tap again: re-mark ${d.month_end} (net change ${fmtAmount(net)} ${a.currency})`;
+    }
+    return d.mode === "mtm"
+      ? `Tap again: book ${fmtAmount(d.mtm_amount)} ${a.currency} on ${d.month_end}`
+      : `Tap again: opening ${fmtAmount(d.old_opening)} → ${fmtAmount(d.new_opening)}`;
+  };
+
   const renderRow = (kind, a) => {
     const key = `${kind}:${a.account_id}`;
     const days = kind === "fed" ? staleDays(a.feed_synced_at) : null;
@@ -130,8 +207,9 @@ export default function MobileReconcile() {
           {fmtAmount(a.drift)}
         </span>
         <span className="m-tx__meta">
-          book {fmtAmount(a.computed_balance)} vs {kind === "fed" ? "feed" : "entered"}{" "}
+          book {fmtAmount(a.computed_balance)} vs {kind === "fed" ? "feed" : "statement"}{" "}
           {target != null ? fmtAmount(target) : "—"}
+          {kind === "manual" && a.entered_date ? ` on ${a.entered_date}` : ""}
           {isStale ? ` · synced ${days}d ago` : ""}
         </span>
         {actionable && (
@@ -150,7 +228,9 @@ export default function MobileReconcile() {
             {busyKey === key
               ? "Working…"
               : armedKey === key
-              ? "Tap again to confirm"
+              ? confirmLabel(kind, a)
+              : kind === "manual"
+              ? "Preview"
               : isMtm
               ? `Book MTM (${lastMonthEnd()})`
               : "Reconcile"}
@@ -218,7 +298,8 @@ export default function MobileReconcile() {
       )}
 
       <p style={{ marginTop: 14, fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>
-        MTM accounts book to the last completed month-end. Sign flips, reconcile
+        Fed MTM accounts book to the last completed month-end; manual accounts are
+        compared and booked on their statement&apos;s date. Sign flips, reconcile
         modes, overrides, and statement uploads live on the desktop calibration
         pages.
       </p>

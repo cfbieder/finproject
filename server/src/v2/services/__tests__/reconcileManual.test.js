@@ -353,4 +353,165 @@ dbDescribe('reconcileManual (DB)', () => {
     expect(Number(row.base_amount)).toBeCloseTo(1000, 2);
     expect(row.base_currency).toBe('USD');
   });
+  // ── CR107 P0 — one date per statement ──────────────────────────────────────
+  async function tx(date, amount, source = 'manual') {
+    await db.query(
+      `INSERT INTO transactions (transaction_date, amount, currency, account_id, source, accepted)
+       VALUES ($1, $2, 'USD', $3, $4, TRUE)`, [date, amount, acctId, source]);
+  }
+
+  test('CR107 P0: activity AFTER the typed date is not a gap (the CVC Fund VIII case)', async () => {
+    // Valuation matches the ledger on D; real activity lands after D. The old
+    // engine measured fin at a later month-end and booked that activity as G/L.
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await tx('2026-05-10', 600000);
+    await seedManual(600000, MONTH_END);   // statement on D = ledger on D
+    await tx('2026-06-15', 4580.01);       // after D
+
+    const dry = await reconcileManual(acctId, { dryRun: true });
+    expect(dry.month_end).toBe(MONTH_END);
+    expect(dry.mtm_amount).toBeCloseTo(0, 2);
+    expect(dry.refused).toBe(false);
+
+    const recon = await manualBalanceReconcile({});
+    const row = recon.accounts.find((x) => x.account_id === acctId);
+    expect(row.comparison_date).toBe(MONTH_END);
+    expect(row.computed_balance).toBeCloseTo(600000, 2);
+    expect(row.drift).toBeCloseTo(0, 2);
+    expect(row.reconciled).toBe(true);
+    expect(row.tx_after_count).toBe(1);
+    expect(row.tx_after_sum).toBeCloseTo(4580.01, 2);
+  });
+
+  test('CR107 P0: mtm is measured and dated on the typed date, never a later month-end', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await tx('2026-05-02', 1000);
+    await seedManual(1050, '2026-05-20');  // mid-month statement
+    await tx('2026-05-25', 300);           // after D, same month
+
+    const out = await reconcileManual(acctId, { asOf: MONTH_END, dryRun: false });
+    expect(out.month_end).toBe('2026-05-20');
+    expect(out.mtm_amount).toBeCloseTo(50, 2);
+    const rows = (await db.query(
+      `SELECT transaction_date::text AS d FROM transactions WHERE account_id=$1 AND source=$2`,
+      [acctId, MTM_SOURCE])).rows;
+    expect(rows.map((r) => r.d)).toEqual(['2026-05-20']);
+  });
+
+  test('CR107 P0: a bookDate other than the typed date is refused', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await seedManual(100, '2026-04-30');
+    await expect(reconcileManual(acctId, { bookDate: MONTH_END, dryRun: true }))
+      .rejects.toThrow(/dated 2026-04-30, not 2026-05-31/);
+  });
+
+  test('CR107 P0: calibrate re-anchors at the typed date and leaves later activity on top', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'calibrate' });
+    await tx('2026-05-05', 400);
+    await seedManual(1000, MONTH_END);     // → opening 600
+    await tx('2026-06-10', 250);           // after D
+
+    const out = await reconcileManual(acctId, { dryRun: false });
+    expect(out.sum_tx).toBeCloseTo(400, 2);
+    expect(out.new_opening).toBeCloseTo(600, 2);
+    const recon = await manualBalanceReconcile({});
+    const row = recon.accounts.find((x) => x.account_id === acctId);
+    expect(row.drift).toBeCloseTo(0, 2);   // 600 + 400 = 1000 on D
+    const today = (await db.query(
+      `SELECT a.opening_balance + SUM(t.amount) AS b FROM accounts a JOIN transactions t ON t.account_id=a.id
+        WHERE a.id=$1 GROUP BY a.opening_balance`, [acctId])).rows[0];
+    expect(Number(today.b)).toBeCloseTo(1250, 2); // typed + activity after D
+  });
+
+  test('CR107 P0: calibrate is refused when the statement predates the ledger window', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'calibrate' });
+    await db.query(`UPDATE accounts SET opening_balance_date = '2026-05-01' WHERE id=$1`, [acctId]);
+    await seedManual(100, '2026-04-30');
+    await expect(reconcileManual(acctId, { dryRun: true })).rejects.toThrow(/before the account's ledger starts/);
+  });
+
+  test('CR107 P0: mtm is refused too when the statement predates the ledger window', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await db.query(`UPDATE accounts SET opening_balance_date = '2026-05-01' WHERE id=$1`, [acctId]);
+    await seedManual(100, '2026-04-30');
+    await expect(reconcileManual(acctId, { dryRun: false })).rejects.toThrow(/before the account's ledger starts/);
+    const n = (await db.query(`SELECT COUNT(*)::int AS n FROM transactions WHERE account_id=$1`, [acctId])).rows[0];
+    expect(n.n).toBe(0);
+  });
+
+  test('CR107 P0: an apply whose figures moved since the preview is PREVIEW_STALE and writes nothing', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await tx('2026-05-05', 10000);
+    await seedManual(10300, MONTH_END);
+    const dry = await reconcileManual(acctId, { dryRun: true });
+    const expectFig = { entered_date: dry.entered_date, entered_balance: dry.entered_balance, mtm_amount: dry.mtm_amount };
+
+    await tx('2026-05-20', 100);           // lands between preview and apply
+    await expect(reconcileManual(acctId, { dryRun: false, expect: expectFig }))
+      .rejects.toMatchObject({ code: 'PREVIEW_STALE' });
+    let n = (await db.query(`SELECT COUNT(*)::int AS n FROM transactions WHERE account_id=$1 AND source=$2`, [acctId, MTM_SOURCE])).rows[0];
+    expect(n.n).toBe(0);
+
+    // a newly typed balance moves D — also stale
+    const dry2 = await reconcileManual(acctId, { dryRun: true });
+    const exp2 = { entered_date: dry2.entered_date, entered_balance: dry2.entered_balance, mtm_amount: dry2.mtm_amount };
+    await seedManual(10400, '2026-06-30');
+    await expect(reconcileManual(acctId, { dryRun: false, expect: exp2 }))
+      .rejects.toMatchObject({ code: 'PREVIEW_STALE' });
+
+    // matching figures apply
+    const dry3 = await reconcileManual(acctId, { dryRun: true });
+    const ok = await reconcileManual(acctId, { dryRun: false, expect: {
+      entered_date: dry3.entered_date, entered_balance: dry3.entered_balance, mtm_amount: dry3.mtm_amount } });
+    expect(ok.applied).toBe(true);
+    n = (await db.query(`SELECT COUNT(*)::int AS n FROM transactions WHERE account_id=$1 AND source=$2`, [acctId, MTM_SOURCE])).rows[0];
+    expect(n.n).toBe(1);
+  });
+
+  test('CR107 P0: calibrate expect mismatch is PREVIEW_STALE', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'calibrate' });
+    await tx('2026-05-05', 400);
+    await seedManual(1000, MONTH_END);
+    const dry = await reconcileManual(acctId, { dryRun: true });
+    await tx('2026-05-06', 1);
+    await expect(reconcileManual(acctId, { dryRun: false, expect: {
+      entered_date: dry.entered_date, sum_tx: dry.sum_tx, new_opening: dry.new_opening } }))
+      .rejects.toMatchObject({ code: 'PREVIEW_STALE' });
+    const a = (await db.query(`SELECT opening_balance FROM accounts WHERE id=$1`, [acctId])).rows[0];
+    expect(Number(a.opening_balance)).toBeCloseTo(0, 2);
+  });
+
+  test('CR107 P0: an implausible mtm preview is marked refused (the dialog gates Apply on it)', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await seedManual(1000, MONTH_END);
+    const dry = await reconcileManual(acctId, { dryRun: true });
+    expect(dry.refused).toBe(true);
+    const forced = await reconcileManual(acctId, { dryRun: true, force: true });
+    expect(forced.refused).toBe(false);
+  });
+
+  test('CR107 P0: re-running mtm at the typed date stays one row (idempotent at D)', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 0, mode: 'mtm' });
+    await tx('2026-05-05', 10000);
+    await seedManual(10200, '2026-05-20');
+    const first = await reconcileManual(acctId, { dryRun: true });
+    expect(first.replaces_amount).toBeNull();
+    await reconcileManual(acctId, { dryRun: false });
+    const again = await reconcileManual(acctId, { dryRun: true });
+    expect(again.mtm_amount).toBeCloseTo(200, 2); // excludes its own row at D
+    expect(again.replaces_amount).toBeCloseTo(200, 2); // …and says it is there
+    await reconcileManual(acctId, { dryRun: false });
+    const rows = (await db.query(`SELECT amount FROM transactions WHERE account_id=$1 AND source=$2`, [acctId, MTM_SOURCE])).rows;
+    expect(rows).toHaveLength(1);
+  });
+
+  test('CR107 P0: with no typed balance the list shows today\'s computed and no drift', async () => {
+    await freshAccount({ type: 'asset', currency: 'USD', opening: 10, mode: 'calibrate' });
+    await tx('2026-05-05', 5);
+    const recon = await manualBalanceReconcile({});
+    const row = recon.accounts.find((x) => x.account_id === acctId);
+    expect(row.computed_balance).toBeCloseTo(15, 2);
+    expect(row.drift).toBeNull();
+    expect(row.tx_after_count).toBe(0);
+  });
 });

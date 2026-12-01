@@ -30,6 +30,9 @@ export default function ReconcilePreviewModal({
   balanceDate = "",
   onBalanceDateChange,
   onForce,
+  // CR107 P0 — "feed" (bank-feed page) or "statement" (manual page: a balance the
+  // owner typed, compared and booked on that balance's own date).
+  source = "feed",
 }) {
   // CR089 P1 — which feed OBSERVATION this row marks against. It used to be a page-level box
   // that applied to every row reconciled while it was set; it is now this row's own question,
@@ -69,7 +72,29 @@ export default function ReconcilePreviewModal({
   // question, and making the reader subtract two long figures is how a wrong
   // one gets approved.
   const rows = [];
-  if (preview) {
+  const fromStatement = source === "statement";
+  if (preview && fromStatement) {
+    // One date: the statement's. Fin is measured on it and anything booked is dated it.
+    rows.push(["Statement dated", `${preview.entered_date ?? "—"}`]);
+    rows.push(["Statement balance", `${fmtNum(preview.entered_balance)}${ccy}`]);
+    if (mode === "calibrate") {
+      rows.push([`Σ transactions to ${preview.entered_date ?? "—"}`, `${fmtNum(preview.sum_tx)}${ccy}`]);
+    } else if (mode === "mtm") {
+      const prior = preview.replaces_amount;
+      if (prior != null) {
+        // A mark already sits on this date; fin is measured WITHOUT it, and an apply
+        // replaces it. Say so, or a reconciled row reads as proposing a new entry.
+        rows.push(["Fin on that date, before its mark", `${fmtNum(preview.computed_excl_mtm)}${ccy}`]);
+        rows.push(["Mark already booked that day", `${fmtNum(prior)}${ccy}`]);
+        rows.push([refused ? "Gap (not booked)" : "MTM entry (replaces it)", `${fmtNum(preview.mtm_amount)}${ccy}`]);
+        rows.push(["Net change", `${fmtNum(Math.round((preview.mtm_amount - prior) * 100) / 100)}${ccy}`]);
+      } else {
+        rows.push(["Fin on that date", `${fmtNum(preview.computed_excl_mtm)}${ccy}`]);
+        rows.push([refused ? "Gap (not booked)" : "MTM entry", `${fmtNum(preview.mtm_amount)}${ccy}`]);
+      }
+      rows.push([refused ? "Would have been dated" : "Dated", `${preview.month_end ?? "—"}`]);
+    }
+  } else if (preview) {
     rows.push(["Feed observation", `${preview.feed_date ?? "—"}`]);
     if (mode === "calibrate") {
       rows.push(["Bank reports", `${fmtNum(preview.feed_balance)}${ccy}`]);
@@ -141,7 +166,9 @@ export default function ReconcilePreviewModal({
           ? "Not booked"
           : isReAnchor
             ? "Re-anchor opening balance"
-            : "Reconcile to feed"
+            : fromStatement
+              ? "Reconcile to statement"
+              : "Reconcile to feed"
       }
       description={
         refused

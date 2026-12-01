@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Rest from "../../js/rest.js";
-import ConfirmModal from "../ConfirmModal/ConfirmModal.jsx";
 import ResetOpeningPreviewModal from "./ResetOpeningPreviewModal.jsx";
-import MtmDateControl, { lastMonthEndISO } from "../MtmDateControl.jsx";
+import ReconcilePreviewModal from "../BalanceReconciliation/ReconcilePreviewModal.jsx";
+import { lastMonthEndISO } from "../MtmDateControl.jsx";
 import { formatMoney } from "../Money/formatMoney.js";
 // Reuse the bank-feed diagnostic styles (bfd-* / num / generate-report-button).
 import "../../pages/BankFeedDiagnostic.css";
@@ -27,13 +27,23 @@ function StatusPill({ label, kind }) {
  * action (brokerage → month-end Unrealized-G/L MTM entry; cash → re-anchor
  * opening_balance). No feed/sign toggles — the entered figure is already in
  * fin's signed convention. Self-contained: loads its own data on mount.
+ *
+ * CR107 P0 — ONE DATE PER STATEMENT (owner, 2026-12-01). Each row compares the
+ * typed balance with fin's balance ON THE TYPED DATE, and Reconcile books on that
+ * date. The page-level "Book MTM entry as of" box is gone: it could only point at a
+ * day with no statement, which is how a 09/30 figure got booked as an 11/30 entry
+ * against two months of real activity. Reconcile previews first (server dry run,
+ * shared ReconcilePreviewModal) and applies with `expect`, so the figure written is
+ * the figure shown — this page used to write from a one-sentence confirm.
  */
 export default function ManualReconciliation() {
   const [recon, setRecon] = useState(null);
   const [reconcilingId, setReconcilingId] = useState(null);
   const [resettingId, setResettingId] = useState(null);
   const [msg, setMsg] = useState(null);
-  const [confirm, setConfirm] = useState(null);
+  // CR107 P0 — the reconcile preview: { account, data, error, stale }.
+  const [preview, setPreview] = useState(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   // CR087 P1 — the reset-opening preview: { account, preview, stale, error, busy }.
   const [resetPreview, setResetPreview] = useState(null);
   const [savingMode, setSavingMode] = useState(null);
@@ -41,7 +51,9 @@ export default function ManualReconciliation() {
   const [edits, setEdits] = useState({}); // { [accountId]: "string being typed" }
   const [typeFilter, setTypeFilter] = useState("all"); // asset | liability
   const [statusFilter, setStatusFilter] = useState("all");
-  const [bookDate, setBookDate] = useState(lastMonthEndISO()); // MTM booking date
+  // Default "as of" for a newly typed balance: the last month-end (owner, CR107 §8 Q4) —
+  // statements are month-end, so the common case needs no date edit.
+  const defaultBalanceDate = lastMonthEndISO();
 
   const load = async () => {
     try {
@@ -90,9 +102,9 @@ export default function ManualReconciliation() {
       setMsg(`${a.name}: "${trimmed}" is not a number`);
       return;
     }
-    // as-of date: the edited date, else the existing entry's date, else the
-    // page's "Book MTM as of" date (so period-end work lines up by default).
-    const date = (e.date != null ? e.date : a.entered_date) || bookDate;
+    // as-of date: the edited date, else the existing entry's date, else the last
+    // month-end (CR107 §8 Q4).
+    const date = (e.date != null ? e.date : a.entered_date) || defaultBalanceDate;
     if (a.entered_balance != null && val === Number(a.entered_balance) && date === a.entered_date) {
       clearEdit(a.account_id); // unchanged
       return;
@@ -127,18 +139,20 @@ export default function ManualReconciliation() {
     }
   };
 
-  const askReconcile = (a) => {
-    const action =
-      a.reconcile_mode === "mtm"
-        ? `post an Unrealized-G/L (MTM) entry for "${a.name}" as of ${bookDate}`
-        : `re-anchor opening_balance for "${a.name}" to the entered balance`;
-    setConfirm({
-      account: a,
-      action: "reconcile",
-      title: "Reconcile",
-      message: `Reconcile will ${action}.\n\nContinue?`,
-      confirmLabel: "Reconcile",
-    });
+  // CR107 P0 — preview first: a server dry run on the typed balance's date.
+  const askReconcile = async (a) => {
+    setMsg(null);
+    setPreview({ account: a, data: null, error: null, stale: false });
+    setPreviewBusy(true);
+    try {
+      const res = await Rest.post(`/manual-calibration/reconcile/${a.account_id}`, { dryRun: true });
+      setPreview((p) => (p && p.account.account_id === a.account_id ? { ...p, data: res } : p));
+    } catch (err) {
+      setPreview((p) => (p && p.account.account_id === a.account_id
+        ? { ...p, error: `Could not compute the preview — ${err.message}` } : p));
+    } finally {
+      setPreviewBusy(false);
+    }
   };
 
   // "Reset opening" — zero the pre-history plug so the ledger starts at the
@@ -212,43 +226,43 @@ export default function ManualReconciliation() {
     }
   };
 
+  // Apply what the preview showed. `force` is the dialog's "Book anyway" on a
+  // refused (implausible) mtm. The approved figures travel as `expect`; the server
+  // answers 409 with its current ones if anything moved, and writes nothing.
   const doReconcile = async (force = false) => {
-    const a = confirm?.account;
-    if (!a) return;
-    setConfirm(null); // close the current dialog before the round-trip
+    const a = preview?.account;
+    const d = preview?.data;
+    if (!a || !d) return;
+    setPreviewBusy(true);
     setReconcilingId(a.account_id);
     setMsg(null);
     try {
-      // bookDate only affects MTM (the entry date + balance as-of); calibrate ignores it.
-      const body =
-        a.reconcile_mode === "mtm" ? { dryRun: false, bookDate, force } : { dryRun: false };
-      const res = await Rest.post(`/manual-calibration/reconcile/${a.account_id}`, body);
-      // Phantom-gain guard tripped and nothing booked → offer a deliberate override
-      // rather than a dead-end message (the guard usually flags an unanchored basis;
-      // only book anyway when the entered valuation is genuinely correct).
-      if (res.mode === "mtm" && res.implausible && res.applied === false && !force) {
-        setConfirm({
-          account: a,
-          force: true,
-          title: "Override safety guard?",
-          message:
-            `${a.name}: this MTM of ${fmtNum(res.mtm_amount)} is ${(res.implausible_pct * 100).toFixed(1)}% of the entered balance — ` +
-            `over the 15% phantom-gain guard, which usually means the account's basis isn't anchored.\n\n` +
-            `Only override if this valuation is correct and the change is real. Book anyway?`,
-          confirmLabel: "Book anyway (override)",
-        });
-        return;
-      }
+      const expect = d.mode === "mtm"
+        ? { entered_date: d.entered_date, entered_balance: d.entered_balance, mtm_amount: d.mtm_amount }
+        : { entered_date: d.entered_date, sum_tx: d.sum_tx, new_opening: d.new_opening };
+      const res = await Rest.post(`/manual-calibration/reconcile/${a.account_id}`, {
+        dryRun: false, expect, ...(force === true ? { force: true } : {}),
+      });
       setMsg(
         res.mode === "mtm"
-          ? `${a.name}: MTM ${fmtNum(res.mtm_amount)} dated ${res.month_end}` +
-              (res.note ? ` — ${res.note}` : "")
-          : `${a.name}: opening_balance ${fmtNum(res.old_opening)} → ${fmtNum(res.new_opening)}`
+          ? res.applied
+            ? `${a.name}: booked MTM ${fmtNum(res.mtm_amount)} dated ${res.month_end}` +
+                (res.note ? ` — ${res.note}` : "")
+            : `${a.name}: NOT booked — ${res.note || "refused"}`
+          : `${a.name}: opening balance ${fmtNum(res.old_opening)} → ${fmtNum(res.new_opening)} ` +
+              `(balance on ${res.entered_date} now matches the statement)`
       );
+      setPreview(null);
       await load();
     } catch (err) {
-      setMsg(`${a.name}: reconcile failed — ${err.message}`);
+      if (err.status === 409 || err.code === "PREVIEW_STALE") {
+        // Show the server's CURRENT figures; the owner approves those.
+        setPreview((p) => (p ? { ...p, data: err.current || p.data, stale: true, error: err.message } : p));
+      } else {
+        setPreview((p) => (p ? { ...p, error: `Reconcile failed — ${err.message}` } : p));
+      }
     } finally {
+      setPreviewBusy(false);
       setReconcilingId(null);
     }
   };
@@ -282,16 +296,17 @@ export default function ManualReconciliation() {
     <section className="bfd-section">
       <h2>Manual reconciliation (CR033)</h2>
       <p className="bfd-subtitle">
-        Per non-fed balance-sheet account: fin&apos;s <strong>computed</strong> balance
-        (<code>opening_balance + Σ tx</code>) vs a <strong>current balance you type
-        in</strong>. <strong>Drift = computed − entered</strong>; RECONCILED only when
+        Per non-fed balance-sheet account: a <strong>statement balance you type in</strong>,
+        with its date, against <strong>fin&apos;s balance on that same date</strong>.
+        Anything booked is dated on the statement&apos;s date; transactions after it are
+        listed, not counted. <strong>Drift = fin − statement</strong>; RECONCILED only when
         they match. <strong>Brokerage</strong> (mtm) accounts post a month-end
         Unrealized-G/L entry; <strong>cash/bank</strong> accounts re-anchor the
         opening balance.
       </p>
       <p className="bfd-subtitle" style={{ marginTop: 0 }}>
         Enter the balance in <strong>fin&apos;s own sign convention</strong> — the same
-        signed figure the Computed column shows (an asset is <code>+</code>, a liability
+        signed figure fin shows (an asset is <code>+</code>, a liability
         is <code>−</code>). There is no feed, so no balance-sign or flip-tx toggle.
       </p>
       <p className="bfd-subtitle" style={{ marginTop: 0 }}>
@@ -339,19 +354,17 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
             ))}
           </select>
         </label>
-        <span className="bfd-muted">as of {recon.asOf}</span>
       </div>
       {msg && (
         <p className="bfd-muted" style={{ margin: "6px 0 0", lineHeight: 1.4 }}>{msg}</p>
       )}
-      <MtmDateControl value={bookDate} onChange={setBookDate} />
       <table className="bfd-accounts">
         <thead>
           <tr>
             <th>Account</th>
             <th>Type</th>
             <th className="num">Opening</th>
-            <th className="num">Computed</th>
+            <th className="num">Fin on statement date</th>
             <th className="num">Current balance</th>
             <th className="num">Drift</th>
             <th>Status</th>
@@ -368,7 +381,7 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
             const edit = edits[a.account_id] || {};
             const balVal =
               edit.balance != null ? edit.balance : a.entered_balance != null ? String(a.entered_balance) : "";
-            const dateVal = edit.date != null ? edit.date : a.entered_date || bookDate;
+            const dateVal = edit.date != null ? edit.date : a.entered_date || defaultBalanceDate;
             return (
               <tr key={a.account_id}>
                 <td>
@@ -415,7 +428,21 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
                     )}
                   </div>
                 </td>
-                <td className="num">{fmtNum(a.computed_balance)}</td>
+                <td className="num">
+                  {fmtNum(a.computed_balance)}
+                  <div className="bfd-muted" style={{ fontSize: "0.7rem" }}>
+                    {a.entered_date ? `on ${a.comparison_date}` : `today`}
+                  </div>
+                  {a.tx_after_count > 0 && (
+                    <div
+                      className="bfd-muted"
+                      style={{ fontSize: "0.7rem" }}
+                      title="Transactions dated after the statement are not part of this comparison"
+                    >
+                      +{a.tx_after_count} tx since: {fmtNum(a.tx_after_sum)} {a.currency}
+                    </div>
+                  )}
+                </td>
                 <td className="num">
                   {a.holdings_enabled ? (
                     <span className="bfd-muted" title="This balance is set by each valuation saved on the holdings register">
@@ -453,7 +480,7 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
                         onKeyDown={(ev) => {
                           if (ev.key === "Enter") ev.currentTarget.blur();
                         }}
-                        title="Date this balance is as of (e.g. a period-end). Defaults to the 'Book MTM as of' date — set it to a past period-end to mark there."
+                        title="The statement's date. Fin is compared on this date and any adjustment is dated it. Defaults to the last month-end."
                       />
                       {a.entered_balance != null && (
                         <button
@@ -494,8 +521,8 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
                         : a.entered_balance == null
                         ? "Enter a current balance first"
                         : isMtm
-                          ? "Post a month-end Unrealized-G/L (MTM) entry"
-                          : "Re-anchor opening_balance to the entered balance"
+                          ? `Preview an Unrealized-G/L (MTM) entry dated ${a.entered_date}`
+                          : `Preview re-anchoring so the balance on ${a.entered_date} matches`
                     }
                   >
                     {reconcilingId === a.account_id ? "…" : "Reconcile"}
@@ -507,11 +534,18 @@ The <strong>Opening</strong> column is the plug the computed balance starts from
         </tbody>
       </table>
 
-      <ConfirmModal
-        state={confirm}
-        busy={reconcilingId != null || resettingId != null}
-        onConfirm={() => doReconcile(confirm?.force || false)}
-        onCancel={() => setConfirm(null)}
+      <ReconcilePreviewModal
+        open={preview != null}
+        source="statement"
+        preview={preview?.data || null}
+        account={preview?.account || null}
+        busy={previewBusy}
+        error={preview?.error || null}
+        stale={preview?.stale === true}
+        fmtNum={fmtNum}
+        onCancel={() => setPreview(null)}
+        onApply={() => doReconcile()}
+        onForce={() => doReconcile(true)}
       />
 
       {/* Reset opening has its own preview, on the Radix `<Modal>` — the figures
