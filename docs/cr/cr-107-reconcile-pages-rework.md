@@ -462,8 +462,21 @@ Sequence confirmed: P0 can ship alone; accrue `expect` lands in P2's server part
   `book_date` the newest observation lacks — transient; rows below the floor — permanent), and
   `mtm_current_to` counts only `source='mtm'`, so an mtm-mode row closed by adjust never reads
   *current*. Accrue and calibrate share the mismatch; it is the fed twin of the §1.1 defect P0 fixed
-  on the manual side. P3a's shared row compares on one stated date for fed rows too, and should let
-  `mtm_current_to` accept a `reconcile_adjust` on/after the month-end.
+  on the manual side. ~~P3a's shared row compares on one stated date for fed rows too~~ —
+  **REJECTED on evidence, 2026-12-01 (below).**
+- ❌ **The fed list must NOT switch to a one-date comparison.** Measured on prod 2026-12-01 (read-only)
+  with D = LEAST(balance_date, synced_on − 1), the rule accrue and adjust use, against today's
+  all-dates figure, across all 27 fed accounts: 23 are identical, but **PKO goes 0.00 → −36,764.05**
+  (6 rows after D) and **Caixa EUR 0.00 → 42.30** (1 row) — their bank balances already INCLUDE rows
+  fin dates after the sync day — while **Fidelity Bond goes 12,262.78 → 1,378.47** (its bank figure
+  lacks the later row). Providers time their balances differently, so no single date rule is right
+  for the fed page; this is the unproven feed lag of roadmap Known Issue #14, which CR065 §11 also
+  declined to guess. The fed list and fed calibrate keep today's basis. The manual page's one-date
+  rule (P0) stands: there the date is the statement's own, stated by the owner, not inferred from a
+  sync time. Consequence for P1: an adjust/accrue closes the gap at its observation's day, so a fed
+  row can still show the activity the bank has not yet reflected — informational, not an error.
+  `mtm_current_to` accepting `reconcile_adjust` is also dropped: an adjustment is not a month-end
+  mark, and no case has needed it.
 - **Shipped ahead of CR106 — owner decision 2026-12-01**, departing from pass 2's "P1 after CR106
   merges". That condition rested on the shared `refreshBankFeedV2.js`; checked before deciding: a
   trial merge of `cr106-p2` with `cr107-p1` auto-merges every code file (only `migrations.md` rows
