@@ -42,8 +42,8 @@ import TransactionDeleteModal from "../features/Transaction/TransactionDeleteMod
 import BookAtSourceModal from "../features/Transaction/BookAtSourceModal.jsx";
 import TransferToAccountModal from "../features/Transaction/TransferToAccountModal.jsx";
 import SplitTransactionModal from "../features/Transaction/SplitTransactionModal.jsx";
+import ManualEntryForm from "../features/Transaction/ManualEntryForm.jsx";
 import { postUnpair, summarizeUnpairs } from "../features/Transaction/pairing.js";
-import CategorySelector from "../components/CategorySelector/CategorySelector.jsx";
 import SearchableSelect from "../components/SearchableSelect/SearchableSelect.jsx";
 import PeriodSelector from "../components/PeriodSelector/PeriodSelector.jsx";
 import HierarchyFilter from "../components/HierarchyFilter/HierarchyFilter.jsx";
@@ -56,7 +56,6 @@ import "./TransactionExplorer.css";
 import EmptyState from "../components/EmptyState.jsx";
 import "./Ledger.css";
 import { parseDisplayDate } from "../utils/dateHelpers.js";
-import { evaluateAmountFormula, isFormula } from "../utils/amountFormula.js";
 
 // ─── Editable config for ledger (date + amount/currency + description + category) ───
 // USD Amount (base_amount) is a read-only derived display; it only recomputes when
@@ -680,113 +679,21 @@ export default function Ledger() {
     exportTransactions(exportData, "Account Ledger", "ledger");
   }, [transactionsWithBalance]);
 
-  // ─── Add Transaction state ───
+  // ─── Add Transaction drawer (the shared manual-entry form) ───
   const [showAddModal, setShowAddModal] = useState(false);
-  const [addForm, setAddForm] = useState({
-    transaction_date: new Date().toISOString().slice(0, 10),
-    description1: "",
-    amount: "",
-    currency: "",
-    category: "",
-  });
-  const [isAdding, setIsAdding] = useState(false);
-  const [addError, setAddError] = useState("");
+  const openAddModal = useCallback(() => setShowAddModal(true), []);
+  const handleAddSaved = useCallback(async ({ keepOpen }) => {
+    if (!keepOpen) setShowAddModal(false);
+    await reload();
+  }, [reload]);
 
-  // Pre-fill currency from selected account
-  const openAddModal = useCallback(() => {
-    setAddForm({
-      transaction_date: new Date().toISOString().slice(0, 10),
-      description1: "",
-      amount: "",
-      currency: accountCurrency || "USD",
-      category: "",
-    });
-    setAddError("");
-    setShowAddModal(true);
-  }, [accountCurrency]);
-
-  const handleAddFieldChange = useCallback((field, value) => {
-    setAddForm((prev) => ({ ...prev, [field]: value }));
-  }, []);
-
-  // Live result of a typed calculation. Only shown once the field holds more
-  // than a plain number, so ordinary amounts get no extra chrome — but when it
-  // IS arithmetic the figure is confirmed before it is committed. A money value
-  // should never be a surprise, and the rounding shown here is the rounding stored.
-  const addAmountPreview = useMemo(
-    () => (isFormula(addForm.amount) ? evaluateAmountFormula(addForm.amount) : null),
-    [addForm.amount]
-  );
-
-  const handleAddSubmit = useCallback(async (e) => {
-    e.preventDefault();
-    if (!selectedAccount) return;
-
-    // The amount may be typed as arithmetic ("11,000-9,600"); a plain number is
-    // just the trivial case of the same parse. Evaluated, never eval'd.
-    const parsedAmount = evaluateAmountFormula(addForm.amount);
-    if (!parsedAmount.ok) {
-      setAddError(parsedAmount.error);
-      return;
-    }
-    const amount = parsedAmount.value;
-    if (!addForm.transaction_date) {
-      setAddError("Please enter a date.");
-      return;
-    }
-
-    setIsAdding(true);
-    setAddError("");
-    try {
-      // Look up account_id and category_id by name
-      const accountData = await Rest.fetchAccountsV2({ activeOnly: true, leafOnly: true });
-      const acct = accountData.find((a) => a.name === selectedAccount);
-      if (!acct) throw new Error("Account not found");
-
-      let category_id = null;
-      if (addForm.category) {
-        const cats = await Rest.fetchCategoriesV2({ activeOnly: true });
-        const cat = cats.find((c) => c.name === addForm.category);
-        category_id = cat?.id || null;
-      }
-
-      const body = {
-        transaction_date: addForm.transaction_date,
-        description1: addForm.description1 || null,
-        amount,
-        currency: addForm.currency || accountCurrency || "USD",
-        base_amount: amount, // will be same if same currency
-        base_currency: "USD",
-        account_id: acct.id,
-        category_id,
-        source: "manual",
-      };
-
-      // Compute base_amount if different currency
-      if (body.currency !== "USD" && rates) {
-        const base = computeTransactionBaseAmount(amount, body.currency, rates);
-        if (Number.isFinite(base)) body.base_amount = base;
-      }
-
-      const response = await fetch(Rest.buildUrl("/api/v2/transactions"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) {
-        const res = await response.json().catch(() => null);
-        throw new Error(res?.error || "Failed to create transaction");
-      }
-
-      setShowAddModal(false);
-      showSuccess("Transaction added successfully");
-      await reload();
-    } catch (err) {
-      setAddError(err?.message ?? "Failed to add transaction");
-    } finally {
-      setIsAdding(false);
-    }
-  }, [selectedAccount, addForm, accountCurrency, rates, reload, showSuccess]);
+  // Non-modal drawer: the ledger stays readable beside it, so Escape closes it.
+  useEffect(() => {
+    if (!showAddModal) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setShowAddModal(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showAddModal]);
 
   // ────────────────────────────────────────────────────────────────
   // RENDER
@@ -1271,145 +1178,30 @@ export default function Ledger() {
         onCancel={() => setNeutralizeConfirm(null)}
       />
 
-      {/* ── Add Transaction Modal (6) ── */}
+      {/* ── Add Transaction drawer (6) — no overlay, so the ledger stays in view and a
+            saved row appears in it while the drawer is still open ── */}
       {showAddModal && (
-        <>
-          <div className="txv2-drawer-overlay" onClick={() => setShowAddModal(false)} />
-          <div className="txv2-drawer" role="dialog" aria-modal="true" aria-label="Add transaction">
-            <div className="txv2-drawer__header">
-              <h3 className="txv2-drawer__title">Add Transaction</h3>
-              <button
-                type="button"
-                className="txv2-drawer__close"
-                onClick={() => setShowAddModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSubmit}>
-              <div className="txv2-drawer__body">
-                <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginBottom: "1rem" }}>
-                  Adding to <strong>{selectedAccount}</strong>
-                </p>
-
-                {addError && (
-                  <p style={{ color: "var(--danger, #C0504D)", fontSize: "0.8rem", marginBottom: "0.75rem" }}>
-                    {addError}
-                  </p>
-                )}
-
-                <div className="txv2-field">
-                  <label className="txv2-field__label">Date</label>
-                  <input
-                    className="txv2-field__input"
-                    type="date"
-                    value={addForm.transaction_date}
-                    onChange={(e) => handleAddFieldChange("transaction_date", e.target.value)}
-                    disabled={isAdding}
-                    required
-                  />
-                </div>
-
-                <div className="txv2-field">
-                  <label className="txv2-field__label">Description</label>
-                  <input
-                    className="txv2-field__input"
-                    type="text"
-                    value={addForm.description1}
-                    onChange={(e) => handleAddFieldChange("description1", e.target.value)}
-                    disabled={isAdding}
-                    placeholder="Transaction description"
-                    autoComplete="off"
-                  />
-                </div>
-
-                <div className="txv2-field">
-                  <label className="txv2-field__label">Amount</label>
-                  <input
-                    className="txv2-field__input"
-                    type="text"
-                    inputMode="decimal"
-                    value={addForm.amount}
-                    onChange={(e) => handleAddFieldChange("amount", e.target.value)}
-                    disabled={isAdding}
-                    placeholder="0.00 (negative for debits) — or a sum: 11,000-9,600"
-                    required
-                  />
-                  {addAmountPreview && (
-                    <p
-                      className={`ledger-amount-preview${
-                        addAmountPreview.ok ? "" : " ledger-amount-preview--error"
-                      }`}
-                    >
-                      {addAmountPreview.ok
-                        ? `= ${addAmountPreview.value.toLocaleString(undefined, {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}${addForm.currency ? ` ${addForm.currency}` : ""}`
-                        : addAmountPreview.error}
-                    </p>
-                  )}
-                </div>
-
-                <div className="txv2-field">
-                  <label className="txv2-field__label">Currency</label>
-                  <input
-                    className="txv2-field__input"
-                    type="text"
-                    value={addForm.currency}
-                    onChange={(e) => handleAddFieldChange("currency", e.target.value.toUpperCase())}
-                    disabled={isAdding}
-                    maxLength={3}
-                    style={{ width: "5rem" }}
-                  />
-                </div>
-
-                <div className="txv2-field">
-                  <label className="txv2-field__label">Category</label>
-                  {plTree?.length > 0 ? (
-                    <CategorySelector
-                      plTree={plTree}
-                      selectedCategories={addForm.category ? [addForm.category] : []}
-                      onCategoriesChange={(selected) => {
-                        const picked = selected.length > 0 ? selected[selected.length - 1] : "";
-                        handleAddFieldChange("category", picked);
-                      }}
-                      categoryGroupOptions={[]}
-                    />
-                  ) : (
-                    <input
-                      className="txv2-field__input"
-                      type="text"
-                      value={addForm.category}
-                      onChange={(e) => handleAddFieldChange("category", e.target.value)}
-                      disabled={isAdding}
-                      placeholder="Category name"
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="txv2-drawer__footer">
-                <button
-                  type="button"
-                  className="btn btn--sm btn--outline"
-                  onClick={() => setShowAddModal(false)}
-                  disabled={isAdding}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn--sm btn--primary"
-                  disabled={isAdding}
-                >
-                  {isAdding ? "Saving..." : "Add Transaction"}
-                </button>
-              </div>
-            </form>
+        <div className="txv2-drawer" role="dialog" aria-modal="false" aria-label="Add transaction">
+          <div className="txv2-drawer__header">
+            <h3 className="txv2-drawer__title">Add Transaction</h3>
+            <button
+              type="button"
+              className="txv2-drawer__close"
+              aria-label="Close"
+              onClick={() => setShowAddModal(false)}
+            >
+              <X size={18} />
+            </button>
           </div>
-        </>
+          <div className="txv2-drawer__body">
+            <ManualEntryForm
+              className="mte-form--bare"
+              defaultAccountName={selectedAccount}
+              onSaved={handleAddSaved}
+              onCancel={() => setShowAddModal(false)}
+            />
+          </div>
+        </div>
       )}
 
       <style>{`
