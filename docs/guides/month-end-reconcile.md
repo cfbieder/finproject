@@ -6,8 +6,8 @@
 >
 > Background for the *why*: [CR065](../cr/cr-065-neutralize-pair-identity.md) §4.5, §11, §12.
 
-**Goal:** the Balance Calibration page reads **`0 unreconciled`** and **`0` unpaired legs**,
-with every brokerage row `reconciled` or `current to <month-end>` — its mark-to-market entry dated at month-end.
+**Goal:** the Balance Calibration page reads **`all match`** and **`0` unpaired legs**,
+with every brokerage row `matches` or `marked to <month-end>` — its mark-to-market entry dated at month-end.
 
 **Page:** `https://fin.tail413695.ts.net` → **Balance Calibration**.
 
@@ -60,7 +60,7 @@ reports what actually happened rather than what was predicted.
 
 ## 2. Check nothing is left unpaired
 
-On Balance Calibration, any account with an unpaired leg shows it in red under **Drift**:
+On Balance Calibration, any account with an unpaired leg shows it in red under **Difference**:
 `N unpaired legs <amount>`. That amount is a bookkeeping error, not a market move — **fix it
 before step 4** or the MTM will bury it.
 
@@ -144,9 +144,9 @@ Above the table:
 - **Book MTM entry as of** → the month-end, e.g. `07/31/2026`
 - **· mark against balance dated** → **leave blank on the first attempt**
 
-Then **Reconcile** on each `brokerage (mtm)` row. Before booking, each such row reads `MTM gap` with
-*Last reconciled* = last month's mark; afterwards it reads `current to <month-end>` (Status filter →
-*MTM current* lists them).
+Then **Reconcile** on each `brokerage (mtm)` row. Before booking, each such row reads `needs review` with
+*Last reconciled* = last month's mark; afterwards it reads `marked to <month-end>` (Status filter →
+*Marked to month-end* lists them).
 
 **If it refuses**, that is the guard working, and the message names the alternatives:
 
@@ -211,9 +211,9 @@ Reconcile books on that date — never on a later month-end.
   listed, not counted.
 - **Reconcile** opens a preview (statement, fin on that date, the entry and its date). **Apply**
   books exactly that figure; if anything moved in between, it refuses (409) and shows the new one.
-- A gap that is income or expense (e.g. Tradier option income), not a market move: book it on
-  **Manual entry** with the right category, dated the statement date, until CR107 P1 adds that
-  to the dialog.
+- A gap that is income or expense (e.g. Tradier option income), not a market move: in the Reconcile
+  dialog choose **Book the difference to a category instead…**; leave *Remember* ticked to pre-fill it
+  next time (CR107 P1, v3.106.0).
 - A statement dated **before** the account's ledger start is refused for re-anchoring — type a
   later one.
 - The phone does the same: the first tap previews and names the figure, the second books it.
@@ -239,9 +239,9 @@ have plugged a real gap and hidden it.
 
 ## 6. Confirm
 
-Balance Calibration should read **`0 unreconciled`**, and show no red `unpaired legs` on any row. Each
-brokerage row should read either `reconciled` or **`current to <month-end>`**, with its *Last reconciled*
-cell showing `MTM <month-end>` and the amount. `current to` only says a month-end mark exists: the row's
+Balance Calibration should read **`all match`**, and show no red `unpaired legs` on any row. Each
+brokerage row should read either `matches` or **`marked to <month-end>`**, with its *Last reconciled*
+cell showing `MTM <month-end>` and the amount. `marked to` only says a month-end mark exists: the row's
 Drift is activity since that mark, and the page does not check it again until the next month-end. So
 the mark must be right before you leave (§4), and `unpaired legs` is what catches a bookkeeping error
 booked after it.
@@ -272,13 +272,13 @@ four days; drift shows what has landed since. Finalising a month later re-reads 
 | symptom | meaning | action |
 |---|---|---|
 | `no offset` badge in the review queue | trade leg with no counter-leg | **Neutralize**, don't Accept |
-| red `N unpaired legs` under Drift | bookkeeping error, not market | fix in Transfer Analysis **before** the MTM |
+| red `N unpaired legs` under Difference | bookkeeping error, not market | fix in Transfer Analysis **before** the MTM |
 | reconcile refuses, *"synced on … cannot contain"* | balance predates the day | use **mark against balance dated** |
 | reconcile refuses, *"stale feed"* | connection stalled / no month-end row | wait — do not `force` |
 | MTM looks far too large | possibly marking against the wrong observation | check the balance against a statement first |
 | `bank (calibrate)` row drifting | cash mismatch | diff the bank export, then re-anchor |
 | manual row: "+N tx since" under fin's balance | activity after the statement date | nothing — it is not part of the comparison; type a newer statement to move the date |
-| `current to <date>` on a brokerage row | marked at the latest month-end; the Drift shown is activity since | nothing until the next month-end — but only if that mark was right |
+| `marked to <date>` on a brokerage row | marked at the latest month-end; the Difference shown is activity since | nothing until the next month-end — but only if that mark was right |
 
 ## Verified run — 2026-07-31 month-end
 

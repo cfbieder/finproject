@@ -1,9 +1,9 @@
-# CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — DRAFT
+# CR107 — Reconcile pages: compare on one date, book the difference where it belongs, override a refusal — COMPLETED
 
-**Status:** **PLANNED** 2026-12-01 — **rev 4**. Pass 2 (`cr-signoff-pm`) on rev 3: **GO P0 now · GO P1 after CR106 merges · P2 cut to what P1 leaves uncovered · GO P3a · P3b DEFERRED** past the December close; rev 4 applies its nine conditions (§10). UI review (`ui-design-reviewer`, owner-requested) **REVISE** on rev 1 → rev 2; pass 1 (`cr-technical-reviewer`) **REVISE** on rev 2 → rev 3 applies all twelve findings (§10).
-**P0 LIVE v3.105.0 (2026-12-01)** (§12). **P1 LIVE v3.106.0 (2026-12-01)** (§13) — shipped **before** CR106 by owner decision (§13). **P3a LIVE v3.107.0 (2026-12-01)** (§14) — presentation only. P3b deferred. Owner decisions §8 all taken 2026-12-01.
-Roadmap: [§1.1](../current/project-roadmap.md#11-open--in-progress) · live defect in [§3](../current/project-roadmap.md#3-known-issues).
-**Track:** v3 · **Migrations:** one, P1 only (the remembered offset category, §4.2). Number **not claimed** — claim it by writing the file and its `migrations.md` row at build time (CR106 holds 094).
+**Status:** **COMPLETED** 2026-12-02 (owner close). **P0 live v3.105.0 · P1 live v3.106.0 (migration 095) · P3a live v3.107.0**, all 2026-12-01. P2 is covered by P1 (a refusal leads to *book to a category*). **P3b** (the answer-driven "What is this difference?" dialog) is **not part of the close** — carried to the roadmap backlog. Reviews: UI review REVISE → rev 2, pass 1 REVISE → rev 3, pass 2 GO P0 / P1 / P3a with P2 cut and P3b deferred → rev 4 (§10).
+Build records: P0 §12, P1 §13 (shipped **before** CR106 by owner decision), P3a §14 (presentation only). Owner decisions §8 all taken 2026-12-01.
+Roadmap: [§1.1b](../current/project-roadmap.md#cr107) · closed defect in [§3](../current/project-roadmap.md#3-known-issues).
+**Track:** v3 · **Migrations:** 095 (P1, the remembered offset category, §4.2).
 **Repos:** fin only.
 **Pages:** *Transactions → Calibration* (fed accounts, `BalanceReconciliation.jsx`) and *Transactions → Manual calibration* (non-fed, `ManualReconciliation.jsx`); the shared dialog `ReconcilePreviewModal.jsx`; the phone's `mobile/pages/MobileReconcile.jsx` (P0 + P3a); `pages/ManualTransactionEntry.jsx` (pre-fill, P3b).
 **Builds on:** [CR023](cr-023-pocketsmith-removal.md) (fed reconcile engine), [CR033](cr-033-manual-calibration.md) (manual engine),
