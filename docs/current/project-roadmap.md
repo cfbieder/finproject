@@ -1779,6 +1779,8 @@ Release-level history; detail in the linked CR file or [§7 Migration History](#
 
 Small fixes, refactors, and one-off cleanups that don't warrant their own CR file. New work that grows beyond a line item gets promoted to a CR.
 
+- [x] **LE page: one-offs below the line** *(owner, 2026-12-04)* — the Latest Estimate grid now lifts One-Off Items out of Expense (Expense reads before one-offs), shows *Net before one-offs*, then the one-offs, then NET — the same order as Budget Analysis (`features/BudgetLE/splitOneOffs.js`, frontend only).
+- [x] **Inbox rail badge went stale after accepting on Refresh Feeds** *(owner, 2026-12-04)* — the badge re-read only on navigation; Refresh Feeds now fires `fin:review-changed` after every review-list reload and the rail re-reads `attention-summary`.
 - [ ] **Manual-entry form: the *no FX rate* warning and the error box use fixed light colours** (`ManualEntryForm.css` `.mte-warn` / `.mte-error`, carried over from the CR025 page) — not rendered in dark mode; now also shown in the Ledger's Add drawer. Swap to tokens and render both themes. Also: the category picker is tall inside the 480px drawer (works, bulky). (v3.108.0)
 - [x] **NOT DOING (evidence, 2026-12-01) — CR107 P3a "the fed list compares on one date"**: measured on prod, a one-date rule would turn PKO (0 → −36,764.05) and Caixa EUR (0 → 42.30) red while helping Fidelity Bond — providers time balances differently (Known Issue #14). The fed basis stays — [CR107 §13](../cr/cr-107-reconcile-pages-rework.md).
 - [ ] **CR107 P3b — the answer-driven Resolve dialog (DEFERRED)** — re-decide after the owner has used CR107 P0, P1 and P3a for the December close ([CR107 §4.4](../cr/cr-107-reconcile-pages-rework.md)).
