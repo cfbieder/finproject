@@ -1,6 +1,6 @@
 {
   "name": "server",
-  "version": "3.108.0",
+  "version": "3.108.1",
   "description": "",
   "main": "src/server.js",
   "scripts": {
