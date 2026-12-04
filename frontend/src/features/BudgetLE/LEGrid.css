@@ -251,7 +251,9 @@
 .le-grid__empty { color: var(--muted); }
 
 .le-grid tfoot th,
-.le-grid tfoot td {
+.le-grid tfoot td,
+.le-grid__subtotal th,
+.le-grid__subtotal td {
   border-top: 2px solid var(--border-strong);
   border-bottom: none;
   font-weight: 600;
@@ -412,7 +414,9 @@
   .le-grid tbody td,
   .le-grid tbody td:nth-child(2),
   .le-grid tfoot th,
-  .le-grid tfoot td { background: none; }
+  .le-grid tfoot td,
+  .le-grid__subtotal th,
+  .le-grid__subtotal td { background: none; }
 
   /* Browsers print the live DOM, so a dark-mode --ink of #E2E8F0 lands
      near-invisible on white paper. TaxFbar.css forces #000 for the same reason. */

@@ -26,6 +26,7 @@ import EmptyState from "../components/EmptyState.jsx";
 import "./RefreshFeeds.css";
 import useReviewInbox from "../features/Transaction/hooks/useReviewInbox.js";
 import { feedStatusItems } from "../utils/feedStatus.js";
+import { REVIEW_CHANGED } from "../components/Workbench/reviewChanged.js";
 
 const reviewConfig = REVIEW_CONFIG;
 
@@ -204,6 +205,8 @@ export default function RefreshFeeds() {
       );
       const data = response?.data ?? [];
       setReviewTransactions(data.map(reviewConfig.transformEntry));
+      // The rail's Inbox badge re-reads on navigation only; accepting here does not navigate.
+      window.dispatchEvent(new Event(REVIEW_CHANGED));
     } catch (error) {
       setReviewTransactions([]);
       setReviewError(error?.message ?? "Unable to load review transactions.");

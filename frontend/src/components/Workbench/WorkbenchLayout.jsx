@@ -17,6 +17,7 @@ import { WORKBENCH_SECTIONS, findWorkbenchTab } from "./sections";
 import HeaderPeriodPicker from "./HeaderPeriodPicker";
 import ShortcutsSheet from "./ShortcutsSheet";
 import { isTypingTarget, useGoChords } from "./keys";
+import { REVIEW_CHANGED } from "./reviewChanged.js";
 import { HeaderPeriodProvider } from "../../contexts/HeaderPeriodContext";
 import { InspectorPanel, InspectorProvider } from "../../contexts/InspectorContext.jsx";
 import "./Workbench.css";
@@ -24,16 +25,23 @@ import "./Workbench.css";
 const isDev = import.meta.env.DEV || import.meta.env.VITE_APP_MODE === "dev";
 const version = import.meta.env.VITE_APP_VERSION || "2.0.0";
 
-/** Transactions waiting for review — the Inbox badge. Re-read on navigation. */
+/**
+ * Transactions waiting for review — the Inbox badge. Re-read on navigation, and
+ * whenever a page reports the review list changed (Refresh Feeds' accept/refresh).
+ */
 function useReviewCount(pathname) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let live = true;
-    Rest.fetchJson("/api/v2/util/attention-summary")
-      .then((s) => live && setCount(s?.review?.count || 0))
-      .catch(() => {});
+    const load = () =>
+      Rest.fetchJson("/api/v2/util/attention-summary")
+        .then((s) => live && setCount(s?.review?.count || 0))
+        .catch(() => {});
+    load();
+    window.addEventListener(REVIEW_CHANGED, load);
     return () => {
       live = false;
+      window.removeEventListener(REVIEW_CHANGED, load);
     };
   }, [pathname]);
   return count;

@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { formatCurrencyValue } from "../BudgetEntry/utils/budgetInputUtils.js";
+import { splitOneOffs } from "./splitOneOffs.js";
 import "./LEGrid.css";
 
 const MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
@@ -46,6 +47,52 @@ function LEGrid({ grid, onOpenCategory }) {
   const firstEstimate = estimateMonths.length
     ? MONTHS[Number(estimateMonths[0].slice(5, 7)) - 1]
     : null;
+  const split = splitOneOffs(rows, totals);
+  const renderRow = (r) => (
+      <tr
+        key={r.categoryId}
+        className={`le-grid__row le-grid__row--d${Math.min(r.depth, 3)}${
+          r.hasChildren ? " le-grid__row--rollup" : ""
+        }`}
+      >
+        <th scope="row" className="le-grid__cat">
+          <span style={{ paddingLeft: `${r.depth * 1.1}rem` }}>
+            {r.editable ? (
+              <button
+                type="button"
+                className="le-grid__catlink"
+                onClick={() => onOpenCategory(r.categoryId)}
+                title={`Open the ${r.categoryName} worksheet`}
+              >
+                {r.categoryName}
+              </button>
+            ) : (
+              r.categoryName
+            )}
+            {/* Money already spent on the ESTIMATE side of the cut. It is
+                deliberately NOT added to FY TOTAL — the estimate is what
+                the owner said the rest of the year would be, and folding
+                actuals in would make a typed figure mean something they
+                did not type. Flagged so the estimate can be judged
+                against it. */}
+            {!r.hasChildren && r.overspent && (
+              <span
+                className="le-grid__spent"
+                title={`${formatCurrencyValue(Number(r.postCutActual))} already spent after the cut — at or above the whole remaining estimate, and not in it`}
+              >
+                spent {formatCurrencyValue(Math.abs(Number(r.postCutActual)))}
+              </span>
+            )}
+          </span>
+        </th>
+        <td className="le-grid__num"><Money value={r.ytdActual} /></td>
+        <td className="le-grid__num le-grid__seam"><Money value={r.estimateTotal} /></td>
+        <td className="le-grid__num"><Money value={r.fyTotal} bold /></td>
+        <td className="le-grid__num"><Money value={r.budgetFy} /></td>
+        <td className="le-grid__num"><Variance value={r.variance} /></td>
+        <td className="le-grid__basis">{r.basis}</td>
+      </tr>
+  );
 
   return (
     <section className="le-grid-wrap" aria-label={`Latest Estimate ${le.name}`}>
@@ -78,51 +125,19 @@ function LEGrid({ grid, onOpenCategory }) {
         </thead>
 
         <tbody>
-          {rows.map((r) => (
-            <tr
-              key={r.categoryId}
-              className={`le-grid__row le-grid__row--d${Math.min(r.depth, 3)}${
-                r.hasChildren ? " le-grid__row--rollup" : ""
-              }`}
-            >
-              <th scope="row" className="le-grid__cat">
-                <span style={{ paddingLeft: `${r.depth * 1.1}rem` }}>
-                  {r.editable ? (
-                    <button
-                      type="button"
-                      className="le-grid__catlink"
-                      onClick={() => onOpenCategory(r.categoryId)}
-                      title={`Open the ${r.categoryName} worksheet`}
-                    >
-                      {r.categoryName}
-                    </button>
-                  ) : (
-                    r.categoryName
-                  )}
-                  {/* Money already spent on the ESTIMATE side of the cut. It is
-                      deliberately NOT added to FY TOTAL — the estimate is what
-                      the owner said the rest of the year would be, and folding
-                      actuals in would make a typed figure mean something they
-                      did not type. Flagged so the estimate can be judged
-                      against it. */}
-                  {!r.hasChildren && r.overspent && (
-                    <span
-                      className="le-grid__spent"
-                      title={`${formatCurrencyValue(Number(r.postCutActual))} already spent after the cut — at or above the whole remaining estimate, and not in it`}
-                    >
-                      spent {formatCurrencyValue(Math.abs(Number(r.postCutActual)))}
-                    </span>
-                  )}
-                </span>
-              </th>
-              <td className="le-grid__num"><Money value={r.ytdActual} /></td>
-              <td className="le-grid__num le-grid__seam"><Money value={r.estimateTotal} /></td>
-              <td className="le-grid__num"><Money value={r.fyTotal} bold /></td>
-              <td className="le-grid__num"><Money value={r.budgetFy} /></td>
-              <td className="le-grid__num"><Variance value={r.variance} /></td>
-              <td className="le-grid__basis">{r.basis}</td>
+          {(split ? split.main : rows).map(renderRow)}
+          {split && (
+            <tr className="le-grid__subtotal">
+              <th scope="row" className="le-grid__cat">Net before one-offs</th>
+              <td className="le-grid__num"><Money value={split.before.ytdActual} bold /></td>
+              <td className="le-grid__num le-grid__seam"><Money value={split.before.estimateTotal} bold /></td>
+              <td className="le-grid__num"><Money value={split.before.fyTotal} bold /></td>
+              <td className="le-grid__num"><Money value={split.before.budgetFy} bold /></td>
+              <td className="le-grid__num"><Variance value={split.before.variance} /></td>
+              <td className="le-grid__basis" />
             </tr>
-          ))}
+          )}
+          {split && split.lifted.map(renderRow)}
         </tbody>
 
         <tfoot>
