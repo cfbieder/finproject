@@ -195,7 +195,8 @@ fi
 if [ "$NO_BACKUP" = false ]; then
     echo "Step 1: Backing up production database..."
     echo "----------------------------------------"
-    docker exec fin-postgres pg_dump -U fin -d fin -Fc > "$BACKUP_FILE"
+    # Owner-only while it exists (fleet check-plaintext-dumps, 2026-12-12): it was written 0664.
+    ( umask 077; docker exec fin-postgres pg_dump -U fin -d fin -Fc > "$BACKUP_FILE" )
     echo "✓ Production database backed up to: $BACKUP_FILE"
     echo "  Size: $(du -h "$BACKUP_FILE" | cut -f1)"
     # ⚠️ RETENTION ADDED 2026-08-30 — there was NONE, so every deploy left another plaintext dump of
