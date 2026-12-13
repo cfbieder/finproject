@@ -12,7 +12,7 @@
 - **PBS leg `fin-pg`** — encrypted, every 6 h from `/etc/cron.d/pg-backup-pbs` (root only), log in
   `/var/log/pg-backup-pbs.log`. This is the off-box backup. `backup-to-remote.sh` is retired.
 - **Pre-deploy dump** — `./Scripts/deploy-to-production.sh` takes a `pg_dump -Fc` of prod to
-  `Backups/fin_backup_<YYYYMMDD>_<HHMMSS>.dump`, and **shreds it after a healthy deploy**, so
+  `Backups/fin_backup_<YYYYMMDD>_<HHMMSS>.dump`, and **shreds it after a healthy deploy**, writing it **owner-only (0600)** while it exists (since 2026-12-12; it was 0664, and the fleet `check-plaintext-dumps` sweep found one left world-readable), so
   `Backups/` normally holds no dump at all. That is policy, not a fault.
 
 A `-Fc` (custom-format) dump is restored with `pg_restore`, **not** `psql`.

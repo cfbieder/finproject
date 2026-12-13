@@ -115,7 +115,7 @@ psproject/                          # ~/Programs/fin symlinks here
 │                                   #   sensitivity knob and MEASURES whether it moves the
 │                                   #   plan; a dead knob is a bar that reads "this does
 │                                   #   not matter" when the engine never reads the field),
-│                                   #  bump-version, rebuild-frontend, backup-to-remote, …
+│                                   #  bump-version, rebuild-frontend, …
 ├── .github/workflows/ci.yml        # CI: backend tests (fresh DB) + frontend build + e2e + secret scan
 ├── docker-compose.yml              # Production (project name: psproject)
 ├── docker-compose.dev.yml          # Development (postgres-dev + server-dev)
@@ -349,7 +349,7 @@ Views: `v_balance_sheet`, `v_budget_vs_actual`, `account_inactive_effective` (08
 
 ### Migrations
 
-Registry (one line per migration, 001–089): **[migrations.md](migrations.md)**. A runner exists — `server/db/migrate.js` / `npm run migrate` (CR043 Phase 1.1): `schema_migrations` ledger, apply-the-gap in per-file transactions, checksum-drift warnings, auto-baseline on first run against a populated DB; **`--accept-drift=<file>[,<file>]` (v3.9.1)** re-records the checksum for a *named* file only — never a blanket sweep, and a dry run never accepts — for the case where editing an applied migration was unavoidable (041 aborts the chain, so nothing later can repair it). Prove equivalence against the real DB first (re-run the file in a transaction and confirm it changes nothing); rule in `.claude/rules/migrations.md`; `deploy-to-production.sh` Step 2b applies pending to prod before rebuild, and **Step 2b(i) refuses the deploy when a pending file is absent from BOTH ledgers** — prod would otherwise be the first database it ever met (Known Issue #15, fixed 2026-08-05). A stopped dev stack warns and continues; `--allow-unverified-migrations` overrides deliberately. It reads the ledgers, so a file applied to dev with `psql -f` is invisible to it — apply through the runner. `initdb.d` still auto-applies `*.sql` on a fresh empty volume (the two coexist). CI proves the chain applies to an empty database via the psql loop.
+Registry (one line per migration): **[migrations.md](migrations.md)**. A runner exists — `server/db/migrate.js` / `npm run migrate` (CR043 Phase 1.1): `schema_migrations` ledger, apply-the-gap in per-file transactions, checksum-drift warnings, auto-baseline on first run against a populated DB; **`--accept-drift=<file>[,<file>]` (v3.9.1)** re-records the checksum for a *named* file only — never a blanket sweep, and a dry run never accepts — for the case where editing an applied migration was unavoidable (041 aborts the chain, so nothing later can repair it). Prove equivalence against the real DB first (re-run the file in a transaction and confirm it changes nothing); rule in `.claude/rules/migrations.md`; `deploy-to-production.sh` Step 2b applies pending to prod before rebuild, and **Step 2b(i) refuses the deploy when a pending file is absent from BOTH ledgers** — prod would otherwise be the first database it ever met (Known Issue #15, fixed 2026-08-05). A stopped dev stack warns and continues; `--allow-unverified-migrations` overrides deliberately. It reads the ledgers, so a file applied to dev with `psql -f` is invisible to it — apply through the runner. `initdb.d` still auto-applies `*.sql` on a fresh empty volume (the two coexist). CI proves the chain applies to an empty database via the psql loop.
 
 ---
 
@@ -425,7 +425,7 @@ ssh cfbieder@192.168.1.87 && cd ~/psproject
 
 - **Automated:** **PBS `fin-pg` on pbs1 (ns/fin)** — encrypted, 6-hourly, restore-tested 2026-07-14. Config rides the nightly VM-image leg.
 - ⚠️ **`backup-to-remote.sh` is RETIRED (v3.47.1, 2026-09-01)** — it refuses to run and says where each function went. Its pre-flight SSHed to `cfbieder@192.168.1.252`, which is **pbs1, an appliance whose only account is `root`**: it had failed **every run since 2026-06-17** (76 logged errors, no alert). ⚠️ **One failed pre-flight disabled a second, unrelated function** — the `exit 1` sat above the docker prune this script also did, so pruning stopped the same day and nobody connected the two (prune now lives in `~/bin/docker-reclaim.sh`, weekly, CR-016). Retired rather than repaired: fixing the SSH target would have resumed writing **unencrypted** `tar.gz` archives containing `.env` secrets onto pbs1 — the exposure the 2026-08-30 `check-plaintext-dumps` sweep exists to remove.
-- **Local:** `Backups/` (git-ignored); deploy script auto-backs-up first — **current + one back since v3.47.1**, having previously kept every snapshot ever taken (**424 files / 1.5 GB / 177 days** when found). A pre-deploy snapshot's value expires at the next successful deploy, and the rollback path only ever references the newest (`$BACKUP_FILE`); anything older restores from the encrypted PBS leg. Manual: `docker exec fin-postgres pg_dump -U fin -d fin -Fc > Backups/fin_backup.dump`; restore with `pg_restore --clean --if-exists`. Full restore runbook: [../guides/restore.md](../guides/restore.md).
+- **Local:** `Backups/` (git-ignored); deploy script auto-backs-up first — **shredded after every healthy deploy since 2026-09-14** (current + one back from v3.47.1; before that every snapshot was kept — **424 files / 1.5 GB / 177 days** when found), and written **owner-only (0600)** since 2026-12-12. A pre-deploy snapshot's value expires at the next successful deploy, and the rollback path only ever references the newest (`$BACKUP_FILE`); anything older restores from the encrypted PBS leg. Manual: `docker exec fin-postgres pg_dump -U fin -d fin -Fc > Backups/fin_backup.dump`; restore with `pg_restore --clean --if-exists`. Full restore runbook: [../guides/restore.md](../guides/restore.md).
 
 ---
 
@@ -480,4 +480,4 @@ cd frontend && npm test && npm run build             # frontend tests + build
 
 ---
 
-*Last updated: 2026-11-22*
+*Last updated: 2026-12-13*

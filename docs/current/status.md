@@ -7,7 +7,7 @@
 > Every budget cut has come from MOVING what changes on a different clock, never deleting what is true
 > (history in the 2026-11-03 log).
 
-**Last updated:** 2026-12-04 · **Live version:** **v3.108.1** (see `VERSION` / git tags) — release log: [roadmap §1.2](project-roadmap.md#12-completed-chronological-latest-first).
+**Last updated:** 2026-12-13 · **Live version:** **v3.108.1** (see `VERSION` / git tags; `main` carries one unreleased deploy-script change, roadmap §1.2) — release log: [roadmap §1.2](project-roadmap.md#12-completed-chronological-latest-first).
 
 ## Current phase
 **Moved to [current-phase.md](current-phase.md)** — it changes on a regenerate, not on a release.
@@ -29,8 +29,8 @@ Two things from it are worth carrying into every session:
   [CR094](../cr/cr-094-promote-divergence-gate.md) was closed 2026-09-28 as not warranted (0 cases since
   the 08-10 cutover); its three checks are now a step in the [month-end runbook](../guides/month-end-reconcile.md).
 - **PKO is on Enable Banking since 2026-11-22**; the overlap is held out by the mapping cutoffs alone (re-checked
-  2026-11-29: clean). The old GoCardless PKO connection is failed and safe to delete in fintable. `Erste Bank Polska
-  (2408)` is ignored (2026-11-29): it is Kasia's spending account, already counted as *Kasia Spending* — [roadmap §3](project-roadmap.md#3-known-issues).
+  2026-11-29: clean). The old GoCardless PKO connection is failed and safe to delete in fintable. The Chase Marriott card
+  moved the same way on 2026-12-12 (old fintable account disabled) — both in [roadmap §3](project-roadmap.md#3-known-issues).
   Doing such a switch without SQL: [CR106](../cr/cr-106-connect-and-switch-banks-in-fin.md) (P1 + P2 built on branch `cr106-p2`; merge + ship after the 2027 budget is published, with migration 094 first; no P2 deploy while the publish is in progress).
 - [CR107](../cr/cr-107-reconcile-pages-rework.md) (reconcile pages) left owner data to fix: PKO - Deposits' 09/30 figure, PKO TFI / US - Nokomis zeros dated early, three off-date marks (CR107 §9). P3b: [roadmap §2](project-roadmap.md#2-open-backlog-non-cr-items).
 - ⚠️ **Owner:** revoke the retired Sheet share and delete its service-account key in Google Cloud
@@ -57,6 +57,5 @@ Statuses are canonical in the [CR index](../cr/README.md), the running version i
 ## Conventions & drills
 [Documentation standard](../documentation-standard.md) · rules auto-load from `.claude/rules/` · `/close`, `/question`, `/brief`, `/next-steps`, `/cr-open`, `/update-docs` · **No new transactions? [feed-stall-runbook](../guides/feed-stall-runbook.md)** · [month-end reconcile](../guides/month-end-reconcile.md) · [dev-workflow](../guides/dev-workflow.md) · [permissions](../guides/claude-code-permissions.md).
 Operator brief: https://claude.ai/code/artifact/a058677e-3138-43e7-a076-a5f67d6d02ef
-Last restore drill **2026-11-02 — PASSED** ([runbook](../guides/restore.md)): a fresh prod dump restored in 6 s / 0 errors, all 68 tables checksum-identical; the encrypted PBS leg was not exercised.
-Secrets: [secrets-inventory.md](secrets-inventory.md) (⚠️ two exposed 2026-09-08, rotation declined) — verify an `.env` edit with `grep -c` / `cut -d= -f1` / `git diff --stat`, never by printing the region you changed.
+Last restore drill **2026-11-02 — PASSED** ([runbook](../guides/restore.md)): a fresh prod dump restored in 6 s / 0 errors, all 68 tables checksum-identical; the encrypted PBS leg was not exercised. Secrets: [secrets-inventory.md](secrets-inventory.md) (⚠️ two exposed 2026-09-08, rotation declined) — verify an `.env` edit with `grep -c` / `cut -d= -f1` / `git diff --stat`, never by printing the region you changed.
 ocr-llm handoffs are PULLED by a `SessionStart` hook ([guide](../guides/ocr-llm-integration.md)); silence means the inbox was empty *and* their checkout current.

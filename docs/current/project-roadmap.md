@@ -830,6 +830,7 @@ Each entry carries its own closing status; the [CR index](../cr/README.md) is ca
 
 ### 1.2 Completed (chronological, latest first)
 
+- **Unreleased (2026-12-12)** — deploy script only, no version bump: the Step 1 pre-deploy dump is written under `umask 077` (owner-only; was 0664 — the fleet `check-plaintext-dumps` sweep found one left world-readable). Takes effect at the next deploy, because the script runs from the checkout.
 - **v3.108.1** (2026-12-04) — **patch. Two UI fixes** (no migration; frontend only). The Latest Estimate grid puts one-offs below the line like Budget Analysis: One-Off Items is lifted out of Expense (Expense reads before one-offs), followed by *Net before one-offs*, the one-offs, then NET (`features/BudgetLE/splitOneOffs.js`, 2 unit tests). The rail's Inbox badge re-reads after accepting on Refresh Feeds — it re-read only on navigation; the page now fires `fin:review-changed` after each review-list reload.
 - **v3.108.0** (2026-12-02) — **minor. Book manual entries from the Ledger without leaving it** (no migration; frontend only). The Ledger's *Add* drawer was a cut-down copy of the Manual entry page (account fixed, no editable USD base, no memo/note/labels, closed after every save, UTC default date). Both now use one form, `features/Transaction/ManualEntryForm.jsx`: the Ledger drawer is non-modal (no blurred overlay, Escape closes) so the saved row appears in the ledger beside it; account pre-set to the ledger's and changeable; *Add & close* (Enter) or *Add another*. The amount accepts a sum (`11,000-9,600`) with a live preview on both surfaces; the date defaults to the local day. The Manual entry page behaves as before. 3 new component tests; rendered in both themes on dev with a real booking (test row deleted).
 - **v3.107.0** (2026-12-01) — **minor. [CR107](../cr/cr-107-reconcile-pages-rework.md) P3a: both reconcile pages read plainly** (no migration; presentation only — the bank-feed comparison is unchanged by owner decision). *Difference* is now the amount Reconcile would book (it showed the opposite sign), red only when negative; plain statuses (matches · needs review · no statement · …); both pages open on *Needs review*; headings without CR numbers and the manual page's formula paragraphs behind *? Help*; the manual list ranks by the USD-equivalent gap; the phone follows the same sign rule.
@@ -2847,4 +2848,4 @@ Chronological log of substantive infrastructure / behavioural changes (one line 
 
 ---
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-13*
