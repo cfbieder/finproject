@@ -435,7 +435,16 @@ function computeModule(module, scenario, df_assumptions, df_categories, categori
       if (idx >= 0 && idx < yearsCount) {
         // For base year (idx 0), use original module values as "previous"
         const prevMV = idx === 0 ? (module.MarketValue ?? 0) : marketValues[idx - 1];
-        unrealizedGainValues[idx] = idx === 0 ? 0 : (marketValues[idx] - prevMV) / 2;
+        // A positive Amount is the owner's SALE PRICE and overrides the modelled value; blank
+        // or 0 (every Full row before this) sells at prior MV + half the sale year's growth.
+        // The gap between price and prior MV is booked as the sale year's revaluation, so the
+        // MV roll still closes to zero and the gain below follows the price.
+        const price = Number(entry.Amount);
+        if (Number.isFinite(price) && price > 0) {
+          unrealizedGainValues[idx] = price - prevMV;
+        } else {
+          unrealizedGainValues[idx] = idx === 0 ? 0 : (marketValues[idx] - prevMV) / 2;
+        }
         disposeValues[idx] = -prevMV - unrealizedGainValues[idx];
         realizedGainValues[idx] = -disposeValues[idx] - baseValues[idx];
         // CR076 D3 — the USD twin: everything left is sold, so the whole remaining USD basis is

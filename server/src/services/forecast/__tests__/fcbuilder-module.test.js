@@ -1365,3 +1365,51 @@ describe("CR078 — selling costs on a disposal", () => {
     expect(at(db, "Taxes", 2029)).toBeCloseTo(0, 2);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+// A Full disposal's Amount is the SALE PRICE when positive. Before this the engine ignored it
+// outright — the form showed the field, saved the typed figure, and the plan sold at the
+// modelled value regardless (United Beverages 2028: 2,500,000 typed, nothing moved).
+// ─────────────────────────────────────────────────────────────────────────────────────
+describe("Full disposal — a positive Amount overrides the sale price", () => {
+  const sold = (extra = {}) => ({
+    BaseValue: 600, BaseValueUSD: 600,
+    MarketValue: 1000, MarketValueUSD: 1000,
+    Growth: 0, ExpensePct: 0,
+    ...extra,
+  });
+  const at = (db, account, year) =>
+    getEntriesForAccount(db, account)
+      .filter((e) => e.forecast_year === year)
+      .reduce((s, e) => s + e.amount, 0);
+  const run = (dispose) =>
+    runModule(sold({ Dispose: [dispose] }), { TaxRate: 25 }, { inflation: [0, 0, 0, 0, 0] });
+
+  test("a price ABOVE the modelled value: cash and gain follow the price", async () => {
+    const { db } = await run({ Date: "2028-07-01", Amount: 1500, Flag: "Full" });
+    expect(at(db, "Transfer - Bank", 2028)).toBeCloseTo(1500, 2);
+    expect(at(db, "Taxes", 2029)).toBeCloseTo(-225, 2);   // 25% of (1500 − 600)
+  });
+
+  test("a price BELOW the modelled value is honoured, not capped", async () => {
+    const { db } = await run({ Date: "2028-07-01", Amount: 800, Flag: "Full" });
+    expect(at(db, "Transfer - Bank", 2028)).toBeCloseTo(800, 2);
+    expect(at(db, "Taxes", 2029)).toBeCloseTo(-50, 2);    // 25% of (800 − 600)
+  });
+
+  test("the selling cost comes off the OVERRIDDEN price", async () => {
+    const { db } = await run({ Date: "2028-07-01", Amount: 1500, Flag: "Full", CostPct: 10 });
+    expect(at(db, "Transfer - Bank", 2028)).toBeCloseTo(1350, 2);
+    expect(at(db, "Taxes", 2029)).toBeCloseTo(-187.5, 2); // 25% of (1350 − 600)
+  });
+
+  test("Amount 0 still sells at the modelled value", async () => {
+    const { db } = await run({ Date: "2028-07-01", Amount: 0, Flag: "Full" });
+    expect(at(db, "Transfer - Bank", 2028)).toBeCloseTo(1000, 2);
+  });
+
+  test("nothing is held after the sale either way", async () => {
+    const { db } = await run({ Date: "2028-07-01", Amount: 1500, Flag: "Full" });
+    expect(at(db, "Transfer - Bank", 2029)).toBeCloseTo(0, 2);
+  });
+});

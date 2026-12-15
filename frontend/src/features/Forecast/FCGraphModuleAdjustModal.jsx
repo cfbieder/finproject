@@ -154,6 +154,8 @@ export default function FCGraphModuleAdjustModal({
       ) : (
         entries.map((entry, index) => {
           const isPeriodic = entry.Flag === "Periodic";
+          // A Full disposal's Amount is an optional sale price; 0/blank = the modelled value.
+          const isFullSale = section === "Dispose" && entry.Flag === "Full";
           const highlighted = isYearHighlighted(entry.Date);
           return (
             <div
@@ -223,16 +225,17 @@ export default function FCGraphModuleAdjustModal({
 
                 <div className="fc-graph-mod-card__field">
                   <label className="fc-graph-mod-card__label">
-                    {isPeriodic ? "Amount / Year" : "Amount"}
+                    {isPeriodic ? "Amount / Year" : isFullSale ? "Sale price" : "Amount"}
                   </label>
                   <input
                     className="fc-graph-mod-card__input"
                     type="number"
                     step="0.01"
-                    value={entry.Amount ?? ""}
+                    value={isFullSale && Number(entry.Amount) === 0 ? "" : entry.Amount ?? ""}
                     onChange={(e) => updateEntry(section, index, "Amount", e.target.value)}
                     disabled={saving}
-                    placeholder="0.00"
+                    placeholder={isFullSale ? "Modelled value" : "0.00"}
+                    title={isFullSale ? "Leave empty to sell at the modelled value." : undefined}
                   />
                 </div>
               </div>

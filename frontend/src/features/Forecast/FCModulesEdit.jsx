@@ -1792,7 +1792,14 @@ export default function FCModulesEditModal({
                         {transfers.map((entry, index) => {
                           // IncomePct uses Value, Amortization uses Pct (CR062),
                           // everything else uses Amount.
-                          const fieldValue = isAmortization ? entry?.Pct ?? "" : entry?.Amount ?? "";
+                          // A Full disposal's Amount is an optional SALE PRICE: blank (stored 0)
+                          // sells at the modelled value, so 0 shows as the empty placeholder.
+                          const isFullSale = field === "Dispose" && entry?.Flag === "Full";
+                          const fieldValue = isAmortization
+                            ? entry?.Pct ?? ""
+                            : isFullSale && Number(entry?.Amount) === 0
+                              ? ""
+                              : entry?.Amount ?? "";
                           const fieldKey = isAmortization ? "Pct" : "Amount";
 
                           return (
@@ -1885,7 +1892,7 @@ export default function FCModulesEditModal({
                                   <label
                                     className="fc-modules-modal__transfer-label"
                                   >
-                                    {isPctRow ? "Percentage" : entry?.Flag === "Periodic" ? "Amount / Year" : "Amount"}
+                                    {isPctRow ? "Percentage" : entry?.Flag === "Periodic" ? "Amount / Year" : isFullSale ? "Sale price" : "Amount"}
                                   </label>
                                   <input
                                     type="text"
@@ -1895,7 +1902,9 @@ export default function FCModulesEditModal({
                                     title={
                                       entry?.Flag === "Periodic"
                                         ? "Amount disposed each year"
-                                        : undefined
+                                        : isFullSale
+                                          ? "The price this sale fetches, in the module's currency. Leave empty to sell at the modelled value (prior year-end value + half the sale year's growth)."
+                                          : undefined
                                     }
                                     onChange={(event) =>
                                       updateTransferEntry(
@@ -1919,7 +1928,7 @@ export default function FCModulesEditModal({
                                         );
                                       }
                                     }}
-                                    placeholder="0"
+                                    placeholder={isFullSale ? "Modelled value" : "0"}
                                     step={isPctRow ? "0.01" : "1"}
                                   />
                                 </div>
