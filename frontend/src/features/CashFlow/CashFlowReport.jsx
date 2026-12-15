@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import CashFlowDrill from "./CashFlowDrill.jsx";
+import { isOneOffName } from "../../utils/oneOff.js";
 import { useInspector } from "../../contexts/inspector.js";
 import "../../components/ReportTable.css";
 
@@ -391,21 +392,71 @@ export default function CashFlowReport({
                   </tr>
                 </thead>
                 <tbody>
-                  {renderCashFlowRows(
-                    baseReport.filter(
+                  {(() => {
+                    const render = (nodes) =>
+                      renderCashFlowRows(
+                        nodes,
+                        0,
+                        [],
+                        comparisonMaps,
+                        collapsedPaths,
+                        onTogglePath,
+                        handleValueDoubleClick,
+                        highlightedRows,
+                        toggleRowHighlight,
+                        formatValue,
+                        showTotalColumn
+                      );
+                    const body = baseReport.filter(
                       (n) => (n.name ?? "").toLowerCase() !== "net cash flow"
-                    ),
-                    0,
-                    [],
-                    comparisonMaps,
-                    collapsedPaths,
-                    onTogglePath,
-                    handleValueDoubleClick,
-                    highlightedRows,
-                    toggleRowHighlight,
-                    formatValue,
-                    showTotalColumn
-                  )}
+                    );
+                    // One-offs below the line, as on Budget Analysis: the pages lift them out of
+                    // Expense (liftOneOffTotals), and the net before them sits right above them.
+                    const at = body.findIndex((n) => isOneOffName(n?.name));
+                    if (at < 0) return render(body);
+                    const oneOffsBy = activeReports.map((report) =>
+                      Array.isArray(report)
+                        ? report
+                            .filter((n) => isOneOffName(n?.name))
+                            .reduce((sum, n) => sum + (n.total ?? 0), 0)
+                        : 0
+                    );
+                    // No one-offs in any column: the subtotal would just repeat the net.
+                    if (oneOffsBy.every((v) => v === 0)) return render(body);
+                    const values = activeReports.map((report, i) => {
+                      if (!Array.isArray(report)) return 0;
+                      const net =
+                        report.find(
+                          (n) => (n.name ?? "").toLowerCase() === "net cash flow"
+                        )?.total ?? 0;
+                      return net - oneOffsBy[i];
+                    });
+                    const total = values.reduce((sum, v) => sum + v, 0);
+                    const valueCell = (val, key, extra = "") => (
+                      <td
+                        key={key}
+                        className={`balance-report-table__value${extra} ${
+                          val < 0 ? "balance-report-table__value--negative" : ""
+                        }`}
+                      >
+                        {formatValue(val)}
+                      </td>
+                    );
+                    return [
+                      ...render(body.slice(0, at)),
+                      <tr key="net-before-one-offs" className="balance-report-table__totals-row">
+                        <td className="balance-report-table__name">
+                          <span className="balance-report-table__name-text balance-report-table__name-text--bold">
+                            Net before one-offs
+                          </span>
+                        </td>
+                        {values.map((v, i) => valueCell(v, `nbo-${i}`))}
+                        {showTotalColumn &&
+                          valueCell(total, "nbo-total", " cash-flow-report__total-cell")}
+                      </tr>,
+                      ...render(body.slice(at)),
+                    ];
+                  })()}
                 </tbody>
                 <tfoot>
                   {(() => {

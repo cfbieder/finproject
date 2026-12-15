@@ -119,9 +119,20 @@ export default function FCReviewTableGraphModal({
 
   const handleMouseMove = (event) => {
     const svg = event.currentTarget;
-    const rect = svg.getBoundingClientRect();
-    const svgX = ((event.clientX - rect.left) / rect.width) * chartWidth;
-    const svgY = ((event.clientY - rect.top) / rect.height) * chartHeight;
+    // The viewBox is letterboxed (`xMidYMid meet`) inside a 100%×100% element, so the drawing
+    // does not fill the element's rect: map through the SVG's own transform, not rect.width.
+    const ctm = svg.getScreenCTM?.();
+    let svgX;
+    let svgY;
+    if (ctm) {
+      const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse());
+      svgX = p.x;
+      svgY = p.y;
+    } else {
+      const rect = svg.getBoundingClientRect();
+      svgX = ((event.clientX - rect.left) / rect.width) * chartWidth;
+      svgY = ((event.clientY - rect.top) / rect.height) * chartHeight;
+    }
 
     // Only show crosshair within chart bounds
     if (

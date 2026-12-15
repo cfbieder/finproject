@@ -26,3 +26,14 @@ export const oneOffTotal = (nodes, resolver) => {
       return Number.isFinite(v) ? sum + v : sum;
     }, 0);
 };
+
+/**
+ * Cash Flow reports: the same lift for a tree that carries its own `total`s. Expense's total drops
+ * by the lifted sections, so Expense reads before one-offs; the report's net is computed before
+ * this runs and is unchanged.
+ */
+export const liftOneOffTotals = (nodes) => liftOneOffs(nodes).map((node, i, all) => {
+  if (node?.name !== "Expense") return node;
+  const lifted = all.filter((n) => isOneOffName(n?.name)).reduce((s, n) => s + (Number(n.total) || 0), 0);
+  return lifted ? { ...node, total: (Number(node.total) || 0) - lifted } : node;
+});
