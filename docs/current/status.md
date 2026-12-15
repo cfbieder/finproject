@@ -7,7 +7,7 @@
 > Every budget cut has come from MOVING what changes on a different clock, never deleting what is true
 > (history in the 2026-11-03 log).
 
-**Last updated:** 2026-12-15 · **Live version:** **v3.108.2** (see `VERSION` / git tags; latest: Cash Flow one-offs below the line + Forecast graph hover fix, roadmap §1.2; `main` also carries the unreleased Full-disposal sale price) — release log: [roadmap §1.2](project-roadmap.md#12-completed-chronological-latest-first).
+**Last updated:** 2026-12-15 · **Live version:** **v3.109.0** (see `VERSION` / git tags; latest: a Full disposal's Amount is its sale price — regenerate scenario 128 for United Beverages' 2,500,000 to apply, roadmap §1.2) — release log: [roadmap §1.2](project-roadmap.md#12-completed-chronological-latest-first).
 
 ## Current phase
 **Moved to [current-phase.md](current-phase.md)** — it changes on a regenerate, not on a release.
