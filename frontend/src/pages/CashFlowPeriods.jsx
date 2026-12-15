@@ -3,6 +3,7 @@ import Rest from "../js/rest.js";
 import { exportCashFlow } from "../utils/excelExporter.js";
 import "./PageLayout.css";
 import "../features/Balances/BalanceDateSelector.css";
+import { liftOneOffTotals } from "../utils/oneOff.js";
 import CashFlowReport from "../features/CashFlow/CashFlowReport.jsx";
 import CashFlowDateSelectorMonthYearOne from "../features/CashFlow/CashFlowDateSelectorMonthYearOneP.jsx";
 import { useHeaderPeriod, useHeaderPeriodReload } from "../contexts/headerPeriod.js";
@@ -215,7 +216,7 @@ export default function CashFlowPeriods() {
           })
         )
       );
-      const processedReports = rawReports.map(addNetCashFlowCategory);
+      const processedReports = rawReports.map((r) => liftOneOffTotals(addNetCashFlowCategory(r)));
       setReports(processedReports);
       setReportPeriods(periods);
       const collapsiblePaths = collectCollapsiblePaths(processedReports?.[0]);

@@ -4,6 +4,7 @@ import { exportCashFlow } from "../utils/excelExporter.js";
 import "./PageLayout.css";
 import "./CashFlowByAccount.css";
 import "../features/Balances/BalanceDateSelector.css";
+import { liftOneOffTotals } from "../utils/oneOff.js";
 import CashFlowReport from "../features/CashFlow/CashFlowReport.jsx";
 import CashFlowDateSelectorMonthYearOne from "../features/CashFlow/CashFlowDateSelectorMonthYearOneP.jsx";
 import HierarchyFilter from "../components/HierarchyFilter/HierarchyFilter.jsx";
@@ -253,7 +254,7 @@ export default function CashFlowByAccount() {
         )
       );
       const processedReports = results.map((r) =>
-        addNetCashFlowCategory(r.report)
+        liftOneOffTotals(addNetCashFlowCategory(r.report))
       );
       const currencySet = new Set();
       for (const r of results) {
