@@ -384,9 +384,15 @@ function BudgetBuilder() {
         && (!filter.policy || l?.policy === filter.policy)
         && (!filter.parent || parentOf[i] === filter.parent);
     };
+    // A line a filter drops still shows, as context, when a line nested under it is shown.
+    const shownChild = new Set(rows.filter((r, i) => r.under && lineVisible(r, i)).map((r) => r.under));
     const out = [];
     rows.forEach((row, i) => {
-      if (row.kind !== "group") { if (lineVisible(row, i)) out.push(row); return; }
+      if (row.kind !== "group") {
+        if (lineVisible(row, i)) out.push(row);
+        else if (shownChild.has(row.lineId)) out.push({ ...row, context: true });
+        return;
+      }
       const kept = [];
       for (let j = i + 1; j < rows.length && rows[j].depth > row.depth; j++) {
         if (rows[j].kind !== "group" && lineVisible(rows[j], j)) kept.push(linesById.get(rows[j].lineId));
@@ -399,7 +405,7 @@ function BudgetBuilder() {
     });
     return out;
   }, [view, linesById, showInactive, filter, filtering]);
-  const shownLineCount = visibleRows.filter((r) => r.kind !== "group").length;
+  const shownLineCount = visibleRows.filter((r) => r.kind !== "group" && !r.context).length;
   const itemisedOn = useMemo(() => new Map((view?.lines || [])
     .filter((l) => l.policy === "itemised").map((l) => [l.categoryId, l.currency])), [view]);
   // What a line can roll into: USD (created if missing) or another currency line of its category that
@@ -424,6 +430,7 @@ function BudgetBuilder() {
       ? `${readers.join(", ")} use${readers.length === 1 ? "s" : ""} this year as its base year — regenerate after this.`
       : null;
 
+  let stripe = 0; // the grid's row stripes, counted as it renders
   return (
     <main className="page-container">
       <div className="report-toolbar-header">
@@ -640,7 +647,9 @@ function BudgetBuilder() {
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row, i) => {
+                {visibleRows.map((row) => {
+                  // A nested line takes the stripe of the line above it, so the two read as one block.
+                  if (!row.under) stripe += 1;
                   if (row.kind === "group") {
                     return (
                       <tr key={`group-${row.categoryId ?? "other"}`} className={`bb-row--group bb-row--group-d${Math.min(row.depth, 2)}`}>
@@ -654,7 +663,11 @@ function BudgetBuilder() {
                   const s = splitById.get(l.id);
                   const signFlipped = l.policy === "fixed" && l.fixedAmount && Number(l.leFy) &&
                     Math.sign(l.fixedAmount) !== Math.sign(Number(l.leFy));
-                  const rowClass = [i % 2 ? "bb-row--alt" : "", l.isParent && l.annual ? "bb-row--blocked" : ""]
+                  // CR098: a line whose budget lives on a sibling nests under it — "rolled" into another
+                  // currency line, or a One-off beside the itemised line ("items").
+                  const rolled = row.nest === "rolled";
+                  const rowClass = [stripe % 2 ? "" : "bb-row--alt", l.isParent && l.annual ? "bb-row--blocked" : "",
+                    row.under ? "bb-row--child" : "", row.context ? "bb-row--context" : ""]
                     .filter(Boolean).join(" ") || undefined;
                   return (
                     <Fragment key={l.id}>
@@ -667,19 +680,22 @@ function BudgetBuilder() {
                             onClick={() => toggleDone(l)}>
                             {l.done ? "✓" : ""}
                           </button>
-                          <button type="button" className="bb-linkish" onClick={() => setOpenLine(openLine === l.id ? null : l.id)}
-                            aria-expanded={openLine === l.id}>
-                            {l.category}
-                          </button>
+                          {row.under ? (
+                            <span className="bb-nest" title={l.category}>↳ {rolled ? "rolled in" : "on items"}</span>
+                          ) : (
+                            <button type="button" className="bb-linkish" onClick={() => setOpenLine(openLine === l.id ? null : l.id)}
+                              aria-expanded={openLine === l.id}>
+                              {l.category}
+                            </button>
+                          )}
                           </span>
                           {l.isParent && <span className="bb-flag"> ⚠ parent — not in the forecast&apos;s base year</span>}
                           {!l.isParent && !l.onForecastLine && <span className="bb-muted"> · on no forecast line</span>}
                           {l.inactive && <span className="bb-muted"> · inactive from {String(l.inactiveFrom).slice(0, 7)} — publishes nothing</span>}
-                          {l.policy !== "itemised" && itemisedOn.has(l.categoryId) && (l.policy === "one_off"
+                          {!row.under && l.policy !== "itemised" && itemisedOn.has(l.categoryId) && (l.policy === "one_off"
                             ? <span className="bb-muted"> · itemised on the {itemisedOn.get(l.categoryId)} line</span>
                             : <span className="bb-flag"> ⚠ the itemised {itemisedOn.get(l.categoryId)} line also budgets this category — both count</span>)}
-                          {l.rolledInto && <span className="bb-muted"> · rolled into the {l.rolledInto} line</span>}
-                          {l.rolledIn != null && <span className="bb-muted"> · includes {fmt(l.rolledIn)} rolled in</span>}
+                          {!row.under && l.rolledInto && <span className="bb-muted"> · rolled into the {l.rolledInto} line</span>}
                         </td>
                         <td className="bb-cur">
                           {l.currency}
@@ -703,7 +719,9 @@ function BudgetBuilder() {
                           {fmt(l.rolledIn != null ? l.baseLe : l.leFy)}
                         </td>
                         <td>
-                          {l.rolledInto ? <span className="bb-muted">Rolled → {l.rolledInto}</span> : isDraft ? (
+                          {/* A rolled line's policy cell carries what it adds to its target, in the target's currency. */}
+                          {rolled ? <span className="bb-muted" title={`Joins the ${l.rolledInto} line's estimate at the build's rates`}>
+                            ≈ {l.rolledLe == null ? "? (no rate)" : fmt(l.rolledLe)} {l.rolledInto}</span> : l.rolledInto ? <span className="bb-muted">Rolled → {l.rolledInto}</span> : isDraft ? (
                             <select value={l.policy} aria-label={`${l.category} policy`} disabled={busy}
                               onChange={(e) => {
                                 const policy = e.target.value;
@@ -748,9 +766,11 @@ function BudgetBuilder() {
                           ) : ""}
                           {signFlipped && <div className="bb-flag">⚠ opposite sign to the estimate</div>}
                         </td>
+                        {/* A rolled line has no budget of its own: a dash, not a 0 that reads as a choice. */}
+                        {rolled ? <><td className="num bb-muted">—</td><td className="num bb-muted">—</td><td className="num bb-muted">—</td></> : <>
                         <td className={`num bb-strong ${neg(l.annual) || ""}`}>{fmt(l.annual)}</td>
                         <td className={`num ${neg(l.annualUsd) || ""}`}>{fmt(l.annualUsd)}</td>
-                        <td className={`num ${neg(l.vsLe) || ""}`}>{fmt(l.vsLe)}</td>
+                        <td className={`num ${neg(l.vsLe) || ""}`}>{fmt(l.vsLe)}</td></>}
                         <td className={`num ${neg(l.thisYearBudget) || ""}`}>{fmt(l.thisYearBudget)}</td>
                         <td>
                           {l.policy === "itemised" ? (
@@ -758,7 +778,7 @@ function BudgetBuilder() {
                               aria-label={`${l.category} (${l.currency}) items`} onClick={() => openItems(l.id)}>
                               Items ({l.items?.length ?? 0})
                             </button>
-                          ) : isDraft ? (
+                          ) : row.under ? null : isDraft ? (
                             <span className="bb-split">
                               <select value={pendingCustom === l.id ? "custom" : l.splitMethod}
                                 aria-label={`${l.category} month split`} disabled={busy}

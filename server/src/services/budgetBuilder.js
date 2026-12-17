@@ -728,10 +728,21 @@ function groupLines(tree, lines) {
     const usds = lines.filter((l) => group.has(l.id)).map((l) => l.annualUsd);
     return usds.some((u) => u == null) ? null : round2(usds.reduce((a, b) => a + b, 0));
   };
+  // A line whose budget lives on a sibling line nests one step under it: a rolled line under the
+  // currency line it rolls into, and a One-off line under its category's itemised line.
   const pushLines = (categoryId, depth, under) => {
-    for (const l of byCategory.get(categoryId) || []) {
+    const cat = byCategory.get(categoryId) || [];
+    const itemised = cat.find((l) => l.policy === 'itemised');
+    const ownerOf = (l) => (l.rolledInto ? cat.find((s) => s.currency === l.rolledInto && !s.rolledInto)
+      : itemised && l.policy === 'one_off' && l !== itemised ? itemised : null);
+    const nested = new Map(cat.map((l) => [l.id, ownerOf(l)]).filter(([, o]) => o));
+    for (const l of cat.filter((x) => !nested.has(x.id))) {
       rows.push({ kind: 'line', lineId: l.id, depth });
       under.add(l.id);
+      for (const c of cat.filter((x) => nested.get(x.id) === l)) {
+        rows.push({ kind: 'line', lineId: c.id, depth: depth + 1, under: l.id, nest: c.rolledInto ? 'rolled' : 'items' });
+        under.add(c.id);
+      }
     }
     byCategory.delete(categoryId);
   };
@@ -811,13 +822,16 @@ async function getBuild(id, client = db) {
   // own figure would have been valued at, so rolling a line with the target's policy moves no USD
   // total. Null when a rate is missing: unknown, never 0.
   const rolledIn = new Map(); // `category_id|target currency` → amount in the target currency
+  const rolledLe = new Map(); // a rolled line's id → its own estimate in the target currency
   for (const l of lines) {
     if (!l.rolled_into || l.inactive) continue;
     const key = `${l.category_id}|${l.rolled_into.trim()}`;
     const from = rates.fx[l.currency.trim()]?.rate;
     const to = rates.fx[l.rolled_into.trim()]?.rate;
     const prev = rolledIn.has(key) ? rolledIn.get(key) : 0;
-    rolledIn.set(key, prev == null || !from || !to ? null : round2(prev + (Number(l.le_fy) / from) * to));
+    const amount = !from || !to ? null : round2((Number(l.le_fy) / from) * to);
+    rolledLe.set(l.id, amount);
+    rolledIn.set(key, prev == null || amount == null ? null : round2(prev + amount));
   }
 
   const tree = await accountsRepo.getNestedTree({ section: 'profit_loss' });
@@ -852,6 +866,7 @@ async function getBuild(id, client = db) {
         ? (l.inflation_pct != null ? Number(l.inflation_pct) : rates.inflation?.rate ?? null) : null,
       splitMethod: l.split_method, splitMonth: l.split_month, splitWeights: l.split_weights?.map(Number) ?? null,
       rolledInto: l.rolled_into?.trim() ?? null, rolledIn: receives ? into : null, baseLe: base,
+      rolledLe: rolledLe.has(l.id) ? rolledLe.get(l.id) : null,
       annual, annualUsd: usd, vsLe: annual == null || base == null ? null : round2(annual - base),
       thisYearBudget: round2(l.this_year_budget),
       vsThisYear: annual == null ? null : round2(annual - Number(l.this_year_budget)),

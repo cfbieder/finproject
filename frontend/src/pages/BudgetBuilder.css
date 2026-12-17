@@ -146,6 +146,12 @@
 .bb-table .num { text-align: right; white-space: nowrap; }
 /* By row index, not nth-child — an opened month row would flip every stripe below it. */
 .bb-table tbody tr.bb-row--alt { background: var(--surface-muted); }
+/* A nested line (rolled in, or beside an itemised line) reads as part of the line above: no rule between them. */
+.bb-table tbody tr:has(+ tr.bb-row--child) td { border-bottom-color: transparent; }
+.bb-table tbody tr.bb-row--child td { padding-top: 0.15rem; }
+.bb-nest { color: var(--muted); font-size: 0.8rem; }
+/* Shown only because a line nested under it passes the filter. */
+.bb-table tbody tr.bb-row--context td { opacity: 0.55; }
 /* Chart of Accounts groups: weight and background say it is a header; the sign alone colours the figure. */
 .bb-table tbody tr.bb-row--group td { font-weight: 600; background: var(--surface-muted); }
 .bb-table tbody tr.bb-row--group-d0 td { border-top: 2px solid var(--border); text-transform: uppercase; letter-spacing: 0.04em; }
