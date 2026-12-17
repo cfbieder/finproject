@@ -134,6 +134,22 @@ describe('budget builder — grid rows in Chart of Accounts order', () => {
     expect(shape(rows)).toEqual(['0:Income:100', '1:#12', '0:Expense:null', '1:Car:null', '2:#10', '2:#11']);
   });
 
+  test('a rolled line nests under the line it rolls into, a One-off under the itemised line', () => {
+    const cur = (id, categoryId, currency, extra = {}) => ({ id, categoryId, annualUsd: 0, currency, policy: 'recurring', ...extra });
+    const nest = (rows) => rows.filter((r) => r.kind === 'line').map((r) => `${r.depth}:#${r.lineId}${r.under ? `<#${r.under}:${r.nest}` : ''}`);
+    // Lines arrive in currency order (EUR, PLN, USD), so the nested lines come first.
+    const rows = svc.groupLines(tree, [
+      cur(20, 5, 'EUR', { rolledInto: 'USD' }), cur(21, 5, 'USD'),
+      cur(30, 6, 'EUR', { policy: 'one_off' }), cur(31, 6, 'PLN', { policy: 'one_off' }), cur(32, 6, 'USD', { policy: 'itemised' }),
+    ]);
+    expect(nest(rows)).toEqual(['2:#21', '3:#20<#21:rolled', '2:#32', '3:#30<#32:items', '3:#31<#32:items']);
+  });
+
+  test('a rolled line whose target is not in the build stays a line of its own', () => {
+    const rows = svc.groupLines(tree, [{ id: 40, categoryId: 5, annualUsd: 0, currency: 'EUR', policy: 'recurring', rolledInto: 'USD' }]);
+    expect(rows.filter((r) => r.kind === 'line')).toEqual([{ kind: 'line', lineId: 40, depth: 2 }]);
+  });
+
   test('a line on a category the tree lacks is listed at the end, never dropped', () => {
     const rows = svc.groupLines(tree, [line(10, 99, -3), line(11, 2, 100)]);
     expect(shape(rows)).toEqual(['0:Income:100', '1:#11', '0:Not in the Chart of Accounts:-3', '1:#10']);

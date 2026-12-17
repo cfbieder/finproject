@@ -704,3 +704,4 @@ is asserted by the DB test on seeded builds.
 ## 11. Follow-ups after close
 
 - **Roll a line into another currency line** — v3.93.0 (migration 092, USD only) → v3.101.0 (migration 093, any currency, one level): roadmap §2.
+- **Nested display of rolled lines and itemised One-offs** — 2026-12-17 (no migration): roadmap §2.
