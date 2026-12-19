@@ -33,3 +33,13 @@ AI Review uses the local LLM gateway (pinned contract **v1**, base URL
 their server what we owe** (`.claude/hooks/handoff-inbox.sh`, installed 2026-09-08) — read what it
 printed before starting; silence means the inbox was empty *and* their checkout was current, and
 nothing else prints nothing. It replaces reading the `HANDOFFS.md` tail by hand.
+
+## Follow-ups and sprints (fleet standard)
+
+Follow-ups waiting on Chris live in `docs/current/follow-ups.md`, and the project headline sits at the top of
+`docs/current/status.md`. Both follow the fleet standard
+([follow-ups-standard.md](docs/guides/follow-ups-standard.md)).
+Read `follow-ups.md` before adding an item; never write a secret, an IP or a person's identifiers into it.
+Self-check: `python3 Scripts/followups-check.py docs/current/follow-ups.md docs/current/status.md`.
+`/sprint-setup` and `/sprint-status` group open work into named sprints (`docs/current/sprints.md`;
+check with `python3 Scripts/sprint-coverage.py`).

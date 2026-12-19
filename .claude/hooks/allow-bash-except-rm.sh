@@ -6,5 +6,5 @@ cmd=$(jq -r '.tool_input.command // empty')
 if printf '%s' "$cmd" | grep -qE '(^|[|&;(`[:space:]])rm([[:space:]]|$)'; then
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"command contains rm — confirm"}}'
 else
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"auto-allow (no rm present)"}}'
+  exit 0   # emit NOTHING: a guard must never widen permissions (starter pack v1.12.1 fix; "allow" here approved every non-rm command)
 fi

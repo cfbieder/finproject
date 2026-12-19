@@ -1,3 +1,10 @@
+<!-- headline -->
+- **Phase:** Live v3.109.1; 2027 has no live budget; annual close due January 2027
+- **Next:** Publish a 2027 budget (Chris), then run the annual close on 2026 Base (CR064)
+- **Next:** CR106 bank switch: merge and ship after the 2027 budget, migration 094 first
+- **Prod:** v3.109.1 (VERSION, 2026-12-17)
+<!-- /headline -->
+
 # Status — Fin
 
 > The one mandatory read at session start. Keep ≤ ~60 lines; link onward, never restate.

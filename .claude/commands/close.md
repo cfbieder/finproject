@@ -1,6 +1,6 @@
 ---
 description: Finalize release — docs, version bump, commit, push, deploy
-allowed-tools: Bash(git *), Bash(./Scripts/*), Bash(Scripts/*), Bash(cat *), Bash(ls *), Edit, Read, Write
+allowed-tools: Bash(git *), Bash(./Scripts/*), Bash(Scripts/*), Bash(python3 Scripts/*), Bash(cat *), Bash(ls *), Edit, Read, Write
 ---
 
 ## Context
@@ -19,6 +19,26 @@ Finalize this release end-to-end for **psproject** (Fin). Follow the project con
    - `docs/current/project-roadmap.md` — mark completed CRs/items as done, add a "Released vX.Y.Z (YYYY-MM-DD)" entry summarising what shipped, and capture any new known issues discovered.
    - `docs/cr/` — update the status header/body of any CR that was completed or advanced; if the release warrants a new CR (substantive feature, multi-session work, architectural impact), create the next-numbered `cr-NNN-<topic>.md` and add a row to `docs/cr/README.md` (the CR index). Trivial fixes stay as bullets in `docs/current/project-roadmap.md`.
    - `docs/current/migrations.md` / `docs/current/secrets-inventory.md` — if the release added a migration or a secret (names/locations only).
+
+1b. **Headline, follow-ups and sprints** (fleet standard: [follow-ups-standard.md](../../docs/guides/follow-ups-standard.md); starter pack v1.12.1):
+   - Update the `<!-- headline -->` block at the top of `docs/current/status.md`: one Phase (≤ 80 chars), one to
+     three Next (≤ 100), one Prod (≤ 80).
+   - In `docs/current/follow-ups.md`:
+     - add every new item **waiting on Chris** (decide · credential · manual · review · check);
+     - tick (`[x]` + `closed:`) every item resolved this session; tick, never delete;
+     - prune `[x]` lines closed over 30 days ago.
+   - Run `python3 Scripts/followups-check.py docs/current/follow-ups.md docs/current/status.md` and fix every
+     violation before committing.
+   - **Sprints** (when `docs/current/sprints.md` exists): each roadmap item, follow-up or CR increment this session
+     opened goes into one place:
+     - a sprint's *Covers*, quoting the roadmap item's title in curly quotes;
+     - *Upkeep*, for a watch, a dated renewal or a trigger;
+     - *Backlog*, for hygiene nobody is working on.
+
+     A follow-up also gets ` · sprint: <Name>`. When no sprint fits, or two do, ask Chris one question.
+     `python3 Scripts/sprint-coverage.py` must end `0 problem(s)`.
+   - End the closing message with one line generated from `follow-ups.md`: `Waiting on Chris: <text of each open
+     item>`, or `Waiting on Chris: nothing open.`
 
 2. **Bump version** — Decide patch/minor/major from the diff (semver). Run:
    - `./Scripts/bump-version.sh patch` (or `minor` / `major` / explicit `X.Y.Z`).
